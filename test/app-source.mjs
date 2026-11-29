@@ -75,26 +75,13 @@ export function requireFixture(file, label = 'test/private/production-backup.jso
   }
 }
 
-// Box runs can also drop screenshots on /workspace. On a Mac (or any tree
-// without that folder) write only to <repo>/screenshots/.
+// Screenshots go to the gitignored <repo>/screenshots/ folder, or to
+// OSR_SCREENSHOT_OUT when the caller sets one. Never to a hardcoded machine path.
 export function screenshotOutDir() {
   const fromEnv = process.env.OSR_SCREENSHOT_OUT;
-  if (fromEnv) {
-    const dir = path.resolve(fromEnv);
-    fs.mkdirSync(dir, { recursive: true });
-    return dir;
-  }
-  try {
-    if (fs.existsSync('/workspace') && fs.statSync('/workspace').isDirectory()) {
-      fs.accessSync('/workspace', fs.constants.W_OK);
-      return '/workspace';
-    }
-  } catch {
-    // no shared box workspace
-  }
-  const fallback = path.join(ROOT, 'screenshots');
-  fs.mkdirSync(fallback, { recursive: true });
-  return fallback;
+  const dir = fromEnv ? path.resolve(fromEnv) : path.join(ROOT, 'screenshots');
+  fs.mkdirSync(dir, { recursive: true });
+  return dir;
 }
 
 export function keepScreenshot(srcPath, fileName) {

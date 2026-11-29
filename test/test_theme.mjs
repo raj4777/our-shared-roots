@@ -2,7 +2,7 @@ import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import puppeteer from './lib/puppeteer.mjs';
-import { ROOT, DIST } from './app-source.mjs';
+import { ROOT, DIST, screenshotOutDir } from './app-source.mjs';
 
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.png': 'image/png' };
 const failed = [];
@@ -31,6 +31,12 @@ for (const rel of ['index.html', 'admin.html']) {
 
 const sw = fs.readFileSync(path.join(DIST, 'sw.js'), 'utf8');
 assert(sw.includes("CACHE_VERSION = 'osr-pwa-v7'") && sw.includes("'/theme-boot.js'"), 'sw.js v7 precaches theme-boot.js');
+
+const themeSrc = fs.readFileSync(path.join(ROOT, 'test/test_theme.mjs'), 'utf8');
+const appSourceSrc = fs.readFileSync(path.join(ROOT, 'test/app-source.mjs'), 'utf8');
+assert(!/path:\s*['\"]\/workspace/.test(themeSrc) && !/['\"]\/workspace\//.test(themeSrc), 'theme test does not write to a hardcoded /workspace path');
+assert(!/return\s+['\"]\/workspace['\"]/.test(appSourceSrc), 'screenshotOutDir does not hardcode /workspace');
+assert(screenshotOutDir() === path.join(ROOT, 'screenshots'), 'screenshotOutDir defaults to the gitignored screenshots folder');
 
 const server = http.createServer((req, res) => {
   const urlPath = decodeURIComponent(new URL(req.url, 'http://127.0.0.1').pathname);
