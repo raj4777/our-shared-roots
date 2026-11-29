@@ -67,8 +67,10 @@ assert(!fs.existsSync(path.join(ROOT, 'deploy-should-not-exist')), 'rejected set
   const treeHtml = fs.readFileSync(path.join(ROOT, 'dist/index.html'), 'utf8');
   const adminHtml = fs.readFileSync(path.join(ROOT, 'dist/admin.html'), 'utf8');
   assert(treeHtml.includes('id="btn-theme-toggle"') && adminHtml.includes('id="btn-theme-toggle"'), 'tree and admin headers have the theme toggle');
+  assert(treeHtml.includes('data-theme-icon="light"') && treeHtml.includes('data-theme-icon="dark"') && !treeHtml.includes('data-theme-icon="system"'), 'tree toggle is a two-state sun/moon control');
+  assert(adminHtml.includes('data-theme-icon="light"') && adminHtml.includes('data-theme-icon="dark"') && !adminHtml.includes('data-theme-icon="system"'), 'admin toggle is a two-state sun/moon control');
   const sw = fs.readFileSync(path.join(ROOT, 'dist/sw.js'), 'utf8');
-  assert(sw.includes("CACHE_VERSION = 'osr-pwa-v6'"), 'service worker cache is osr-pwa-v6');
+  assert(sw.includes("CACHE_VERSION = 'osr-pwa-v7'"), 'service worker cache is osr-pwa-v7');
   assert(/\/assets\/app\.[A-Za-z0-9_-]+\.css/.test(sw), 'service worker precaches hashed CSS');
   assert(sw.includes('/theme-boot.js') && sw.includes('/404.html') && sw.includes('/'), 'service worker precaches boot, 404, and /');
   assert(sw.includes("NEVER_CACHE_PATHS = ['/config.js', '/sw.js']") && sw.includes('isNeverCachePath(url)'), 'service worker never caches /config.js or sw.js');
@@ -196,6 +198,7 @@ assert(tree.info.superAdmin === 'owner@example.com' && tree.info.archiveId === '
 assert(tree.info.firebaseKey === 'test-api-key-not-real', 'tree page applies FIREBASE_CONFIG from OSR_CONFIG');
 assert(tree.info.header === 'Harbor Family' || tree.info.title.includes('Harbor Family'), 'tree page shows the site title');
 assert(tree.info.hasThemeToggle, 'tree page has the theme toggle in the header');
+assert(tree.info.dataTheme === 'light', 'tree page defaults to light theme');
 assert(tree.unexpected.length === 0, 'tree page has no unexpected console errors: ' + tree.unexpected.slice(0, 3).join(' | '));
 
 const admin = await loadPage('/admin.html', () => ({
@@ -230,7 +233,7 @@ assert(admin.unexpected.length === 0, 'admin page has no unexpected console erro
     return { supported: true, controlled: !!navigator.serviceWorker.controller, names, urls };
   });
   await browser.close();
-  assert(swInfo.supported && swInfo.names.includes('osr-pwa-v6'), 'service worker installs cache osr-pwa-v6: ' + JSON.stringify(swInfo.names));
+  assert(swInfo.supported && swInfo.names.includes('osr-pwa-v7'), 'service worker installs cache osr-pwa-v7: ' + JSON.stringify(swInfo.names));
   assert(swInfo.controlled, 'service worker controls the page');
   assert(swInfo.urls.length > 0 && !swInfo.urls.includes('/config.js'), 'Cache Storage never holds /config.js (' + swInfo.urls.length + ' cached URLs)');
 }

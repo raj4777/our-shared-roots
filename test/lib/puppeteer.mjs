@@ -68,8 +68,9 @@ export function resolveChrome(requested) {
 const real = await loadPuppeteer();
 
 // Headless Chrome inherits the device's light/dark setting (macOS in Dark Mode
-// reports prefers-color-scheme: dark), and theme-boot.js follows it. Pin a light
-// color scheme on every new page so results do not depend on the machine.
+// reports prefers-color-scheme: dark). theme-boot.js no longer follows it
+// (first visit is Light), but tests still pin a light color scheme so leftover
+// CSS or browser chrome does not depend on the machine.
 // OSR_TEST_COLOR_SCHEME=dark forces dark; =device leaves the device setting.
 // A test can still call page.emulateMediaFeatures() itself to override this.
 const COLOR_SCHEME = (process.env.OSR_TEST_COLOR_SCHEME || 'light').toLowerCase();

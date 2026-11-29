@@ -1,7 +1,7 @@
 /* Family tree service worker.
    Network-first for HTML navigations, then cached index.html, then offline.html.
    Never caches Firebase Auth, Firestore, Hosting reserved /__/ paths, /config.js, sw.js, or Storage photo URLs (including tokenised download URLs). */
-const CACHE_VERSION = 'osr-pwa-v6';
+const CACHE_VERSION = 'osr-pwa-v7';
 const PRECACHE_URLS = [
   '/',
   '/index.html',

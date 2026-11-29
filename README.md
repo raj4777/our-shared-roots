@@ -12,7 +12,7 @@ This repository is a generic, publishable starter. It ships no family data and n
 - A replaceable share link so relatives can view a limited, guest copy of the tree without an account, optionally centered on a chosen person (for example a grandparent). Signed-in contributors can suggest a field change, a new relative, or a deletion; admins review those before anything is saved
 - Firestore security rules that reserve create/delete and access-list changes for the Super Admin
 - A compact change log with revert, plus a one-time move page if an older archive still stores history inside the tree document
-- A compact System / Light / Dark theme toggle in the tree and admin headers. The default follows the device, and the choice is saved in this browser
+- A compact Light / Dark theme toggle (sun or crescent moon) in the tree and admin headers. The first visit is Light; after that, the choice is saved in this browser
 - Photo storage statistics on the admin Overview, and GEDCOM import/export at the top of the Data tab
 - A small progressive web app (manifest, icons, service worker). CSS and JavaScript are emitted with content hashes. The service worker uses network-first for HTML, precaches the hashed assets, and does not cache Auth or Firestore
 
