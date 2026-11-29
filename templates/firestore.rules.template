@@ -298,12 +298,13 @@ service cloud.firestore {
       allow get: if isSuperAdmin();
       allow list: if false;
       allow create, update: if isSuperAdmin() && treeId == '__ARCHIVE_ID__'
-        && request.resource.data.keys().hasOnly(['token', 'active', 'treeId', 'updatedAt', 'updatedByUid'])
+        && request.resource.data.keys().hasOnly(['token', 'active', 'treeId', 'updatedAt', 'updatedByUid', 'focusPersonId'])
         && request.resource.data.token is string && request.resource.data.token.size() >= 40
         && request.resource.data.active is bool
         && request.resource.data.treeId == treeId
         && request.resource.data.updatedAt == request.time
-        && request.resource.data.updatedByUid == request.auth.uid;
+        && request.resource.data.updatedByUid == request.auth.uid
+        && (!('focusPersonId' in request.resource.data) || (request.resource.data.focusPersonId is string && request.resource.data.focusPersonId.size() <= 100));
       allow delete: if isSuperAdmin();
     }
 
@@ -312,14 +313,16 @@ service cloud.firestore {
       allow list: if false;
       allow create: if isSuperAdmin()
         && token.size() >= 40 && token.size() <= 128
-        && request.resource.data.keys().hasOnly(['active', 'treeId', 'createdAt', 'createdByUid'])
+        && request.resource.data.keys().hasOnly(['active', 'treeId', 'createdAt', 'createdByUid', 'focusPersonId'])
         && request.resource.data.active is bool
         && request.resource.data.treeId == '__ARCHIVE_ID__'
         && request.resource.data.createdAt == request.time
-        && request.resource.data.createdByUid == request.auth.uid;
+        && request.resource.data.createdByUid == request.auth.uid
+        && (!('focusPersonId' in request.resource.data) || (request.resource.data.focusPersonId is string && request.resource.data.focusPersonId.size() <= 100));
       allow update: if isSuperAdmin()
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['active'])
-        && request.resource.data.active is bool;
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['active', 'focusPersonId'])
+        && request.resource.data.active is bool
+        && (!('focusPersonId' in request.resource.data) || (request.resource.data.focusPersonId is string && request.resource.data.focusPersonId.size() <= 100));
       allow delete: if isSuperAdmin();
     }
 
@@ -357,18 +360,58 @@ service cloud.firestore {
     // anyone else's, and can never change one. Admins (and the Super Admin)
     // list them and mark them approved or rejected, stamped with their own
     // identity. Approving applies the change through a normal tree save.
-    function validSuggestionCreate(d) {
-      return d.keys().hasOnly(['personId', 'field', 'oldValue', 'newValue', 'note', 'email', 'uid', 'createdAt', 'status'])
-        && d.keys().hasAll(['personId', 'field', 'oldValue', 'newValue', 'note', 'email', 'uid', 'createdAt', 'status'])
+    function validProposedPerson(d) {
+      return d is map
+        && d.keys().hasOnly(['prefix', 'given', 'surname', 'suffix', 'nickname', 'sex', 'livingStatus', 'birthDate', 'birthPlace', 'deathDate', 'deathPlace'])
+        && d.get('prefix', '') is string && d.get('prefix', '').size() <= 40
+        && d.get('given', '') is string && d.get('given', '').size() <= 2000
+        && d.get('surname', '') is string && d.get('surname', '').size() <= 2000
+        && d.get('suffix', '') is string && d.get('suffix', '').size() <= 40
+        && d.get('nickname', '') is string && d.get('nickname', '').size() <= 2000
+        && d.get('sex', 'U') in ['M', 'F', 'U']
+        && d.get('livingStatus', 'living') in ['living', 'deceased']
+        && d.get('birthDate', '') is string && d.get('birthDate', '').size() <= 2000
+        && d.get('birthPlace', '') is string && d.get('birthPlace', '').size() <= 2000
+        && d.get('deathDate', '') is string && d.get('deathDate', '').size() <= 2000
+        && d.get('deathPlace', '') is string && d.get('deathPlace', '').size() <= 2000
+        && (d.get('given', '').size() > 0 || d.get('surname', '').size() > 0);
+    }
+    function suggestionBaseOk(d) {
+      return d.keys().hasOnly(['personId', 'action', 'field', 'oldValue', 'newValue', 'note', 'email', 'uid', 'createdAt', 'status', 'relation', 'proposedPerson'])
+        && d.keys().hasAll(['personId', 'action', 'field', 'oldValue', 'newValue', 'note', 'email', 'uid', 'createdAt', 'status', 'relation', 'proposedPerson'])
         && d.personId is string && d.personId.size() > 0 && d.personId.size() <= 100
+        && d.action in ['update', 'create', 'delete', 'note']
         && d.field in ['given', 'surname', 'nickname', 'altName', 'birthDate', 'birthPlace', 'deathDate', 'deathPlace', 'other']
         && d.oldValue is string && d.oldValue.size() <= 2000
-        && d.newValue is string && d.newValue.size() > 0 && d.newValue.size() <= 2000
+        && d.newValue is string && d.newValue.size() <= 2000
         && d.note is string && d.note.size() <= 2000
+        && d.relation is string && d.relation.size() <= 40
+        && d.proposedPerson is map
         && d.email == myEmail()
         && d.uid == request.auth.uid
         && d.createdAt == request.time
         && d.status == 'pending';
+    }
+    function validSuggestionCreate(d) {
+      return suggestionBaseOk(d) && (
+        (d.action == 'update'
+          && d.field in ['given', 'surname', 'nickname', 'altName', 'birthDate', 'birthPlace', 'deathDate', 'deathPlace']
+          && d.newValue.size() > 0
+          && d.relation == ''
+          && d.proposedPerson.keys().size() == 0)
+        || (d.action == 'note'
+          && d.field == 'other'
+          && (d.newValue.size() > 0 || d.note.size() > 0)
+          && d.relation == ''
+          && d.proposedPerson.keys().size() == 0)
+        || (d.action == 'delete'
+          && d.note.size() > 0
+          && d.relation == ''
+          && d.proposedPerson.keys().size() == 0)
+        || (d.action == 'create'
+          && d.relation in ['parent', 'child', 'spouse', 'sibling']
+          && validProposedPerson(d.proposedPerson))
+      );
     }
     match /suggestions/{suggestionId} {
       allow create: if isGoogleUser() && validSuggestionCreate(request.resource.data);

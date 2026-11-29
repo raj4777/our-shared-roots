@@ -9,7 +9,7 @@ This repository is a generic, publishable starter. It ships no family data and n
 - An interactive tree canvas and an outline view
 - An admin panel for people, access lists, the change log, and GEDCOM import/export
 - Google sign-in
-- A replaceable share link so relatives can view a limited, guest copy of the tree without an account, plus a “Suggest a change” form (reviewed by admins before anything is saved)
+- A replaceable share link so relatives can view a limited, guest copy of the tree without an account, optionally centered on a chosen person (for example a grandparent). Signed-in contributors can suggest a field change, a new relative, or a deletion; admins review those before anything is saved
 - Firestore security rules that reserve create/delete and access-list changes for the Super Admin
 - A compact change log with revert, plus a one-time move page if an older archive still stores history inside the tree document
 - A compact System / Light / Dark theme toggle in the tree and admin headers. The default follows the device, and the choice is saved in this browser
@@ -147,7 +147,7 @@ Old alias paths 301-redirect to the canonical pages: `/genealogy-studio.html` an
 2. That first visit creates the two archive documents. Anyone else who signs in before that will be denied until the archive exists.
 3. Open **Admin** (the quiet Admin control in the header). On **People & access**, add relatives by email and grant **View** or **Edit**. Only the Super Admin can change who may sign in.
 4. In-app **Admin** and **Edit** roles can update the tree (Edit) or also use the admin panel and rename the tree (Admin). They cannot replace the Super Admin or change the access lists.
-5. The Super Admin can open **Admin → Sharing** to create a share link, copy it, turn it off, or regenerate it (the old link stops working immediately). Admins can review suggested changes on the same tab. Nothing in the tree changes until a suggestion is approved. After you create a share link, deploy the updated Firestore rules as well as the pages, and enable Anonymous sign-in as in step 2.
+5. The Super Admin can open **Admin → Sharing** to create a share link, optionally pick a person to center it on, copy it, turn it off, or regenerate it (the old link stops working immediately). The copied URL uses `?t=` for the token and, when a focus person is chosen, `p=` for that person’s id. Admins can review suggested changes (including new relatives and proposed deletions) on the same tab. Nothing in the tree changes until a suggestion is approved. After you create a share link, deploy the updated Firestore rules as well as the pages, and enable Anonymous sign-in as in step 2.
 
 ### How access is enforced
 

@@ -4,7 +4,7 @@ window.OSR_APPCHECK = window.OSR_APPCHECK || { siteKey: '', enterprise: false };
 import { applyHostingAuthDomain } from './firebase-config.js';
 import { computeAccessListsFromPermissions, frozenAccessListsFromMainDoc, reconcilePermissionsWithMainDoc, describeAclReport, nextArchiveRevision } from './acl-core.js';
 import { createEditLockManager } from './edit-locks.js';
-import { createShareStore, readShareTokenFromUrl, stripShareTokenFromUrl, guestStateFromDoc, buildGuestDocFields, GUEST_TOKEN_STORAGE_KEY, GUEST_BANNER_TEXT, SUGGESTION_FIELDS, currentValueForField, buildSuggestion, validateSuggestion, isWellFormedToken } from './share-core.js';
+import { createShareStore, readShareTokenFromUrl, readShareFocusFromUrl, stripShareTokenFromUrl, guestStateFromDoc, buildGuestDocFields, GUEST_TOKEN_STORAGE_KEY, SHARE_FOCUS_STORAGE_KEY, GUEST_BANNER_TEXT, SUGGESTION_FIELDS, currentValueForField, buildSuggestion, validateSuggestion, isWellFormedToken, isWellFormedPersonId, resolveShareFocusPersonId, applyNamePrefill, suggestionRelationLabel } from './share-core.js';
 import { configureSaveCore, LOG_CHECKPOINT_LIMIT, OFFLINE_SAVE_MESSAGE, appendChangeLogEntry, applyDomainDiffToSnap, assignLogCheckpoints, clearAppErrorLog, compactChangeLogEvents, computeDomainDiff, deepClone, describeLogStorage, describeMainStorage, entryIsRevertible, escapeHtml, extractEmbeddedLog, formatFirestoreError, formatStorageKb, generateId, getArchiveDocPath, getArchiveId, getArchiveLogDocPath, getArchiveLogId, getEntryDiff, getOsConfig, isOfflineWriteError, isOwnEchoSnapshot, jsonFitsInDoc, loadAppErrorLog, logStateFromLogDoc, mergeLogStates, openFirestoreDatabase, paintStorageRow, reconstructStateBeforeEntry, recordAppError, rememberOwnStamp, reservedSizeForFields, trimChangeLogToFit, writeArchiveAndLog } from './save-core.js';
 
     import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
@@ -55,11 +55,40 @@ import { configureSaveCore, LOG_CHECKPOINT_LIMIT, OFFLINE_SAVE_MESSAGE, appendCh
     // guestSession.active: the page shows the redacted guest copy, read-only.
     let guestSession = { active: false, token: '', status: '' };
     let shareStore = createShareStore(() => db, { doc, getDoc, setDoc, deleteDoc, updateDoc, writeBatch, collection, addDoc, getDocs, query, orderBy, limit, serverTimestamp }, { treeId: getArchiveId });
+    let sessionShareFocusId = '';
+    function persistShareFocus(id) {
+      sessionShareFocusId = isWellFormedPersonId(id) ? id : '';
+      try {
+        if (sessionShareFocusId) sessionStorage.setItem(SHARE_FOCUS_STORAGE_KEY, sessionShareFocusId);
+        else sessionStorage.removeItem(SHARE_FOCUS_STORAGE_KEY);
+      } catch (e) {}
+      return sessionShareFocusId;
+    }
+    // p= is the real focus (shareLinks is Super Admin get-only, so guests could
+    // not read a stored focus from that doc). After t= is stripped, p= stays in
+    // the address bar (and in sessionStorage) so a reload still centers correctly.
+    function captureShareFocusFromUrl(href) {
+      const url = href || (typeof location !== 'undefined' ? location.href : '');
+      const fromUrl = readShareFocusFromUrl(url);
+      const hasToken = Boolean(readShareTokenFromUrl(url));
+      if (fromUrl) return persistShareFocus(fromUrl);
+      if (hasToken) return persistShareFocus('');
+      try {
+        const saved = sessionStorage.getItem(SHARE_FOCUS_STORAGE_KEY) || '';
+        return persistShareFocus(isWellFormedPersonId(saved) ? saved : '');
+      } catch (e) { return persistShareFocus(''); }
+    }
+    function viewRootPersonId(fallbackId) {
+      const fallback = fallbackId || (appState.centralPersonId && appState.persons[appState.centralPersonId] ? appState.centralPersonId : (Object.keys(appState.persons || {})[0] || null));
+      return resolveShareFocusPersonId(appState.persons, sessionShareFocusId, fallback);
+    }
+    captureShareFocusFromUrl();
     function pendingGuestToken() {
+      captureShareFocusFromUrl();
       const fromUrl = readShareTokenFromUrl(location.href);
       if (fromUrl) {
         try { localStorage.setItem(GUEST_TOKEN_STORAGE_KEY, fromUrl); } catch (e) {}
-        // Keep the token out of the address bar (screenshots, shared tabs).
+        // Keep the token out of the address bar (screenshots, shared tabs). p= stays.
         try { history.replaceState(null, '', stripShareTokenFromUrl(location.href)); } catch (e) {}
         return fromUrl;
       }
@@ -3257,13 +3286,14 @@ import { configureSaveCore, LOG_CHECKPOINT_LIMIT, OFFLINE_SAVE_MESSAGE, appendCh
       }
       if (cid && appState.persons[cid]) {
         appState.centralPersonId = cid;
-        if (!appState.selectedPersonId || !appState.persons[appState.selectedPersonId]) {
-          appState.selectedPersonId = cid;
-        }
+      }
+      const viewRoot = viewRootPersonId(cid);
+      if (viewRoot && (!appState.selectedPersonId || !appState.persons[appState.selectedPersonId] || sessionShareFocusId)) {
+        appState.selectedPersonId = viewRoot;
       }
       renderAll();
-      if (shouldCenter && cid) {
-        requestAnimationFrame(() => centerOnPerson(cid, true));
+      if (shouldCenter && viewRoot) {
+        requestAnimationFrame(() => centerOnPerson(viewRoot, true));
       }
     }
 
@@ -3331,9 +3361,10 @@ import { configureSaveCore, LOG_CHECKPOINT_LIMIT, OFFLINE_SAVE_MESSAGE, appendCh
       undoStack = [];
       redoStack = [];
       if (typeof invalidateTreeLayoutCache === 'function') invalidateTreeLayoutCache();
-      const cid = (appState.centralPersonId && appState.persons[appState.centralPersonId]) ? appState.centralPersonId : (Object.keys(appState.persons)[0] || null);
+      const fallback = (appState.centralPersonId && appState.persons[appState.centralPersonId]) ? appState.centralPersonId : (Object.keys(appState.persons)[0] || null);
+      const cid = viewRootPersonId(fallback);
       appState.centralPersonId = cid;
-      if (!appState.selectedPersonId || !appState.persons[appState.selectedPersonId]) appState.selectedPersonId = cid;
+      appState.selectedPersonId = cid;
       setCloudSyncIndicator('saved', 'Guest view');
       renderAll();
       if (cid) requestAnimationFrame(() => centerOnPerson(cid, true));
@@ -3466,6 +3497,155 @@ import { configureSaveCore, LOG_CHECKPOINT_LIMIT, OFFLINE_SAVE_MESSAGE, appendCh
         document.getElementById('suggest-note').value = '';
         showToast('Thank you. Your suggestion was sent to the family admins for review.');
         return { ok: true, suggestion: sgt };
+      } catch (err) {
+        errEl.textContent = 'Could not send: ' + (formatFirestoreError(err).text || err?.message || err?.code);
+        errEl.classList.remove('hidden');
+        return { ok: false, error: err };
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    function readProposedPersonFromForm() {
+      const living = document.getElementById('suggest-rel-living')?.value === 'deceased' ? 'deceased' : 'living';
+      return {
+        prefix: document.getElementById('suggest-rel-prefix')?.value || '',
+        given: document.getElementById('suggest-rel-given')?.value || '',
+        surname: document.getElementById('suggest-rel-surname')?.value || '',
+        suffix: document.getElementById('suggest-rel-suffix')?.value || '',
+        nickname: document.getElementById('suggest-rel-nickname')?.value || '',
+        sex: document.getElementById('suggest-rel-sex')?.value || 'U',
+        livingStatus: living,
+        birthDate: document.getElementById('suggest-rel-birth-date')?.value || '',
+        birthPlace: document.getElementById('suggest-rel-birth-place')?.value || '',
+        deathDate: living === 'deceased' ? (document.getElementById('suggest-rel-death-date')?.value || '') : '',
+        deathPlace: living === 'deceased' ? (document.getElementById('suggest-rel-death-place')?.value || '') : ''
+      };
+    }
+    let relSurnameTouched = false;
+    let lastRelPrefill = '';
+    function paintRelativePrefill() {
+      const deathWrap = document.getElementById('suggest-rel-death-fields');
+      if (deathWrap) deathWrap.classList.toggle('hidden', document.getElementById('suggest-rel-living')?.value !== 'deceased');
+      const person = appState.persons[suggestPersonId];
+      const relation = document.getElementById('suggest-rel-relation')?.value || 'child';
+      const surnameEl = document.getElementById('suggest-rel-surname');
+      const noteEl = document.getElementById('suggest-rel-prefill-note');
+      if (!person || !surnameEl) return;
+      const typed = surnameEl.value;
+      if (relSurnameTouched && typed && typed !== lastRelPrefill) {
+        if (noteEl) { noteEl.textContent = ''; noteEl.classList.add('hidden'); }
+        return;
+      }
+      const pre = applyNamePrefill(person, relation, { ...readProposedPersonFromForm(), surname: '' }, appState);
+      lastRelPrefill = pre.surname || '';
+      if (!relSurnameTouched || typed === '' || typed === lastRelPrefill) surnameEl.value = lastRelPrefill;
+      if (noteEl) {
+        const relLbl = (suggestionRelationLabel(relation) || 'relative').toLowerCase();
+        noteEl.textContent = lastRelPrefill
+          ? ('Last name prefilled as “' + lastRelPrefill + '” for this ' + relLbl + '. You can change it before you send.')
+          : '';
+        noteEl.classList.toggle('hidden', !lastRelPrefill);
+      }
+    }
+    function resetRelativeForm() {
+      ['suggest-rel-prefix','suggest-rel-given','suggest-rel-surname','suggest-rel-suffix','suggest-rel-nickname','suggest-rel-birth-date','suggest-rel-birth-place','suggest-rel-death-date','suggest-rel-death-place','suggest-rel-note'].forEach(id => {
+        const el = document.getElementById(id); if (el) el.value = '';
+      });
+      const rel = document.getElementById('suggest-rel-relation'); if (rel) rel.value = 'child';
+      const sex = document.getElementById('suggest-rel-sex'); if (sex) sex.value = 'U';
+      const liv = document.getElementById('suggest-rel-living'); if (liv) liv.value = 'living';
+      relSurnameTouched = false;
+      lastRelPrefill = '';
+    }
+    function paintSuggestAuth(prefix) {
+      const signedIn = hasGoogleEmail();
+      document.getElementById(prefix + '-signin-step')?.classList.toggle('hidden', signedIn);
+      document.getElementById(prefix + '-form')?.classList.toggle('hidden', !signedIn);
+      const from = document.getElementById(prefix + '-from');
+      if (from) from.textContent = signedIn ? ('Sent as ' + getActiveUserEmail()) : '';
+      const errEl = document.getElementById(prefix + '-error');
+      if (errEl) { errEl.textContent = ''; errEl.classList.add('hidden'); }
+    }
+    function openSuggestNewRelative(personId) {
+      const person = personId ? appState.persons[personId] : null;
+      if (!person) return false;
+      suggestPersonId = personId;
+      const modal = document.getElementById('modal-suggest-relative');
+      document.getElementById('suggest-rel-person').textContent = 'Of ' + getDisplayName(person, true);
+      resetRelativeForm();
+      paintSuggestAuth('suggest-rel');
+      paintRelativePrefill();
+      modal.classList.remove('hidden');
+      return true;
+    }
+    function closeSuggestNewRelative() {
+      document.getElementById('modal-suggest-relative')?.classList.add('hidden');
+    }
+    async function submitSuggestNewRelative() {
+      const s = buildSuggestion({
+        personId: suggestPersonId,
+        action: 'create',
+        relation: document.getElementById('suggest-rel-relation')?.value,
+        proposedPerson: readProposedPersonFromForm(),
+        note: document.getElementById('suggest-rel-note')?.value || '',
+        email: hasGoogleEmail() ? getActiveUserEmail() : '',
+        uid: firebaseUser && firebaseUser.uid
+      });
+      const problem = validateSuggestion(s);
+      const errEl = document.getElementById('suggest-rel-error');
+      if (problem) { errEl.textContent = problem; errEl.classList.remove('hidden'); return { ok: false, error: problem }; }
+      const btn = document.getElementById('btn-suggest-rel-submit');
+      btn.disabled = true;
+      try {
+        await shareStore.submitSuggestion(s);
+        closeSuggestNewRelative();
+        resetRelativeForm();
+        showToast('Thank you. Your suggestion was sent to the family admins for review.');
+        return { ok: true, suggestion: s };
+      } catch (err) {
+        errEl.textContent = 'Could not send: ' + (formatFirestoreError(err).text || err?.message || err?.code);
+        errEl.classList.remove('hidden');
+        return { ok: false, error: err };
+      } finally {
+        btn.disabled = false;
+      }
+    }
+    function openSuggestDelete(personId) {
+      const person = personId ? appState.persons[personId] : null;
+      if (!person) return false;
+      suggestPersonId = personId;
+      const modal = document.getElementById('modal-suggest-delete');
+      document.getElementById('suggest-del-person').textContent = 'Remove ' + getDisplayName(person, true);
+      const note = document.getElementById('suggest-del-note');
+      if (note) note.value = '';
+      paintSuggestAuth('suggest-del');
+      modal.classList.remove('hidden');
+      return true;
+    }
+    function closeSuggestDelete() {
+      document.getElementById('modal-suggest-delete')?.classList.add('hidden');
+    }
+    async function submitSuggestDelete() {
+      const s = buildSuggestion({
+        personId: suggestPersonId,
+        action: 'delete',
+        note: document.getElementById('suggest-del-note')?.value || '',
+        email: hasGoogleEmail() ? getActiveUserEmail() : '',
+        uid: firebaseUser && firebaseUser.uid
+      });
+      const problem = validateSuggestion(s);
+      const errEl = document.getElementById('suggest-del-error');
+      if (problem) { errEl.textContent = problem; errEl.classList.remove('hidden'); return { ok: false, error: problem }; }
+      const btn = document.getElementById('btn-suggest-del-submit');
+      btn.disabled = true;
+      try {
+        await shareStore.submitSuggestion(s);
+        closeSuggestDelete();
+        const note = document.getElementById('suggest-del-note');
+        if (note) note.value = '';
+        showToast('Thank you. Your suggestion was sent to the family admins for review.');
+        return { ok: true, suggestion: s };
       } catch (err) {
         errEl.textContent = 'Could not send: ' + (formatFirestoreError(err).text || err?.message || err?.code);
         errEl.classList.remove('hidden');
@@ -5368,7 +5548,7 @@ import { configureSaveCore, LOG_CHECKPOINT_LIMIT, OFFLINE_SAVE_MESSAGE, appendCh
       if (uiState.inspectorTab === 'evidence') uiState.inspectorTab = 'profile';
 
       updateCircleActionActiveState();
-      document.getElementById('btn-insp-suggest')?.classList.toggle('hidden', !canSuggestChanges());
+      document.getElementById('insp-suggest-actions')?.classList.toggle('hidden', !canSuggestChanges());
       ['btn-insp-circle-edit', 'btn-insp-circle-add', 'btn-avatar-camera'].forEach(id => {
         document.getElementById(id)?.classList.toggle('guest-hidden', guestSession.active);
       });
@@ -6896,6 +7076,14 @@ import { configureSaveCore, LOG_CHECKPOINT_LIMIT, OFFLINE_SAVE_MESSAGE, appendCh
         const id = appState.selectedPersonId || appState.centralPersonId;
         if (id) openSuggestChange(id);
       });
+      document.getElementById('btn-insp-suggest-relative')?.addEventListener('click', () => {
+        const id = appState.selectedPersonId || appState.centralPersonId;
+        if (id) openSuggestNewRelative(id);
+      });
+      document.getElementById('btn-insp-suggest-delete')?.addEventListener('click', () => {
+        const id = appState.selectedPersonId || appState.centralPersonId;
+        if (id) openSuggestDelete(id);
+      });
       document.getElementById('btn-suggest-close')?.addEventListener('click', closeSuggestChange);
       document.getElementById('btn-suggest-cancel')?.addEventListener('click', closeSuggestChange);
       document.getElementById('suggest-field')?.addEventListener('change', paintSuggestCurrent);
@@ -6905,6 +7093,28 @@ import { configureSaveCore, LOG_CHECKPOINT_LIMIT, OFFLINE_SAVE_MESSAGE, appendCh
         const ok = await upgradeGuestToGoogle();
         if (ok && pid && appState.persons[pid] && canSuggestChanges()) openSuggestChange(pid);
         else if (ok) closeSuggestChange();
+      });
+      document.getElementById('btn-suggest-rel-close')?.addEventListener('click', closeSuggestNewRelative);
+      document.getElementById('btn-suggest-rel-cancel')?.addEventListener('click', closeSuggestNewRelative);
+      document.getElementById('suggest-rel-form')?.addEventListener('submit', (e) => { e.preventDefault(); submitSuggestNewRelative(); });
+      document.getElementById('suggest-rel-relation')?.addEventListener('change', () => { relSurnameTouched = false; paintRelativePrefill(); });
+      document.getElementById('suggest-rel-sex')?.addEventListener('change', paintRelativePrefill);
+      document.getElementById('suggest-rel-living')?.addEventListener('change', paintRelativePrefill);
+      document.getElementById('suggest-rel-surname')?.addEventListener('input', () => { relSurnameTouched = true; });
+      document.getElementById('btn-suggest-rel-signin')?.addEventListener('click', async () => {
+        const pid = suggestPersonId;
+        const ok = await upgradeGuestToGoogle();
+        if (ok && pid && appState.persons[pid] && canSuggestChanges()) openSuggestNewRelative(pid);
+        else if (ok) closeSuggestNewRelative();
+      });
+      document.getElementById('btn-suggest-del-close')?.addEventListener('click', closeSuggestDelete);
+      document.getElementById('btn-suggest-del-cancel')?.addEventListener('click', closeSuggestDelete);
+      document.getElementById('suggest-del-form')?.addEventListener('submit', (e) => { e.preventDefault(); submitSuggestDelete(); });
+      document.getElementById('btn-suggest-del-signin')?.addEventListener('click', async () => {
+        const pid = suggestPersonId;
+        const ok = await upgradeGuestToGoogle();
+        if (ok && pid && appState.persons[pid] && canSuggestChanges()) openSuggestDelete(pid);
+        else if (ok) closeSuggestDelete();
       });
       document.getElementById('btn-insp-circle-add')?.addEventListener('click', () => {
         uiState.inspectorTab = 'add';
@@ -7997,8 +8207,16 @@ import { configureSaveCore, LOG_CHECKPOINT_LIMIT, OFFLINE_SAVE_MESSAGE, appendCh
         guestSession: () => ({ ...guestSession }),
         openSuggestChange,
         submitSuggestChange,
+        openSuggestNewRelative,
+        submitSuggestNewRelative,
+        openSuggestDelete,
+        submitSuggestDelete,
         refreshGuestViewIfShared,
         canSuggestChanges,
+        viewRootPersonId,
+        sessionShareFocusId: () => sessionShareFocusId,
+        setSessionShareFocusId: (id) => persistShareFocus(id),
+        captureShareFocusFromUrl,
         getState: () => appState,
         getUi: () => uiState,
         // Swap in a lock manager (tests pass a fake that mimics src/edit-locks.js).

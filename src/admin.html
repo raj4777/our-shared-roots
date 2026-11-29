@@ -582,6 +582,18 @@
               <input id="share-link-url" type="text" readonly aria-label="Share link" class="flex-1 min-w-0 px-3 py-2 font-mono text-[11px] bg-parchment-50 border border-parchment-300 rounded-xl text-slate-800" />
               <button id="btn-share-copy" type="button" class="px-3.5 py-2 rounded-xl bg-archival-indigo hover:bg-archival-indigoHover text-white text-xs font-semibold shrink-0">Copy</button>
             </div>
+            <div id="share-focus-wrap" class="relative z-20 space-y-1">
+              <label for="share-focus-search" class="block text-[11px] font-medium text-slate-600">Center the shared tree on</label>
+              <p class="text-[11px] text-slate-500 leading-relaxed">Pick a person, for example a grandparent, so the link opens with the tree centered on them. The chosen person is added to the link as <span class="font-mono">p=</span>. If a visitor cannot see that person, the default root is used instead.</p>
+              <div class="relative">
+                <input id="share-focus-search" type="search" autocomplete="off" placeholder="Search by name or birth year…" aria-label="Search for a person to center the share link on" aria-controls="share-focus-list" aria-expanded="false" class="w-full px-3 py-2 text-xs bg-parchment-50 border border-parchment-300 rounded-xl" />
+                <ul id="share-focus-list" class="hidden absolute z-20 mt-1 w-full max-h-56 overflow-y-auto bg-white border border-parchment-300 rounded-xl shadow-lg py-1" role="listbox"></ul>
+              </div>
+              <div class="flex items-center justify-between gap-2">
+                <p id="share-focus-selected" class="text-[11px] text-slate-700">Default root of the tree</p>
+                <button type="button" id="btn-share-focus-clear" class="hidden px-2 py-1 text-[11px] font-medium text-slate-600 hover:bg-parchment-100 rounded-lg">Clear</button>
+              </div>
+            </div>
             <div class="flex flex-wrap gap-2">
               <button id="btn-share-regenerate" type="button" class="px-3 py-2 rounded-xl border border-rose-300 text-rose-800 hover:bg-rose-50 text-xs font-semibold">Regenerate link…</button>
               <button id="btn-share-refresh" type="button" class="px-3 py-2 rounded-xl border border-parchment-300 text-slate-700 hover:bg-parchment-100 text-xs font-semibold">Refresh guest view now</button>

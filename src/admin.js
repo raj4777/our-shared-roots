@@ -2,7 +2,7 @@ window.FIREBASE_CONFIG = window.FIREBASE_CONFIG || null;
 
 import { applyHostingAuthDomain } from './firebase-config.js';
 import { computeAccessListsFromPermissions, frozenAccessListsFromMainDoc, reconcilePermissionsWithMainDoc, describeAclReport, nextArchiveRevision } from './acl-core.js';
-import { createShareStore, generateShareToken, buildShareUrl, buildGuestDocFields, applySuggestionToState, suggestionFieldLabel, currentValueForField } from './share-core.js';
+import { createShareStore, generateShareToken, buildShareUrl, buildGuestDocFields, applySuggestionToState, suggestionFieldLabel, currentValueForField, suggestionAction, suggestionActionLabel, suggestionRelationLabel, describeDeleteImpact, filterPeopleForShare, personShareLabel, isWellFormedPersonId, personDisplayName } from './share-core.js';
 import { configureSaveCore, LOG_CHECKPOINT_LIMIT, OFFLINE_SAVE_MESSAGE, appendChangeLogEntry, applyDomainDiffToSnap, clearAppErrorLog, compactChangeLogEvents, computeDomainDiff, deepClone, describeLogStorage, describeMainStorage, downloadAppErrorLog, entryIsRevertible, escapeHtml, extractEmbeddedLog, findRevertConflictsFromDiff, formatFirestoreError, formatStorageKb, generateId, getArchiveDocPath, getArchiveId, getArchiveLogDocPath, getArchiveLogId, getEntryDiff, getOsConfig, hasLegacySnapshots, hasUsableDiff, isOwnEchoSnapshot, jsonFitsInDoc, loadAppErrorLog, logStateFromLogDoc, mergeLogStates, miniSnapFromDiff, openFirestoreDatabase, paintStorageRow, reconstructStateBeforeEntry, recordAppError, rememberOwnStamp, reservedSizeForFields, trimChangeLogToFit, utf8ByteLength, writeArchiveAndLog } from './save-core.js';
 
     import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
@@ -3737,8 +3737,48 @@ import { configureSaveCore, LOG_CHECKPOINT_LIMIT, OFFLINE_SAVE_MESSAGE, appendCh
     function canManageShareLink() {
       return isAdminAuthorized() && canManageAccess();
     }
+    function currentShareFocusId() {
+      const id = shareConfigCache && shareConfigCache.focusPersonId;
+      return isWellFormedPersonId(id) ? id : '';
+    }
     function currentShareUrl() {
-      return shareConfigCache && shareConfigCache.token ? buildShareUrl(location.href, shareConfigCache.token) : '';
+      if (!(shareConfigCache && shareConfigCache.token)) return '';
+      return buildShareUrl(location.href, shareConfigCache.token, currentShareFocusId());
+    }
+    let shareFocusQuery = null; // null = show the selected label; string = user is typing
+    function shareFocusRows(query) {
+      return filterPeopleForShare(appState.persons, query);
+    }
+    function closeShareFocusList() {
+      const list = document.getElementById('share-focus-list');
+      const search = document.getElementById('share-focus-search');
+      if (list) { list.classList.add('hidden'); list.innerHTML = ''; }
+      if (search) search.setAttribute('aria-expanded', 'false');
+    }
+    function openShareFocusList(query) {
+      const list = document.getElementById('share-focus-list');
+      const search = document.getElementById('share-focus-search');
+      if (!list) return;
+      const selected = currentShareFocusId();
+      const rows = shareFocusRows(query);
+      list.innerHTML = rows.length
+        ? rows.map(r => `<li role="option" data-share-focus-id="${escapeHtml(r.id)}" class="px-3 py-2 text-xs cursor-pointer hover:bg-parchment-100 ${r.id === selected ? 'bg-parchment-50 font-semibold text-archival-indigo' : 'text-slate-800'}" aria-selected="${r.id === selected ? 'true' : 'false'}">${escapeHtml(r.label)}</li>`).join('')
+        : '<li class="px-3 py-2 text-xs text-slate-500">No matching people</li>';
+      list.classList.remove('hidden');
+      if (search) search.setAttribute('aria-expanded', 'true');
+    }
+    function paintShareFocusControls() {
+      const id = currentShareFocusId();
+      const person = id ? appState.persons[id] : null;
+      const label = person ? personShareLabel(person) : '';
+      const search = document.getElementById('share-focus-search');
+      const selected = document.getElementById('share-focus-selected');
+      const clear = document.getElementById('btn-share-focus-clear');
+      if (search && shareFocusQuery === null) search.value = label;
+      if (selected) selected.textContent = person
+        ? ('The link opens on ' + label + '.')
+        : (id ? 'That person is no longer in the tree. Visitors will get the default root.' : 'Default root of the tree');
+      if (clear) clear.classList.toggle('hidden', !id);
     }
     function setShareStatus(text) {
       const el = document.getElementById('share-link-status');
@@ -3759,6 +3799,7 @@ import { configureSaveCore, LOG_CHECKPOINT_LIMIT, OFFLINE_SAVE_MESSAGE, appendCh
       toggle.checked = Boolean(has && cfg.active);
       document.getElementById('share-link-active-label').textContent = has && cfg.active ? 'On' : 'Off';
       document.getElementById('share-link-url').value = has ? currentShareUrl() : '';
+      paintShareFocusControls();
       ['btn-share-copy', 'btn-share-regenerate', 'btn-share-refresh', 'btn-share-create'].forEach(id => {
         const b = document.getElementById(id);
         if (b) b.disabled = sharingBusy;
@@ -3809,8 +3850,9 @@ import { configureSaveCore, LOG_CHECKPOINT_LIMIT, OFFLINE_SAVE_MESSAGE, appendCh
       if (!canManageShareLink()) return null;
       return withSharingBusy(async () => {
         const token = generateShareToken();
-        await shareStore.rotate({ newToken: token, oldToken: null, active: true, uid: firebaseUser.uid });
-        shareConfigCache = { token, active: true };
+        const focusPersonId = currentShareFocusId();
+        await shareStore.rotate({ newToken: token, oldToken: null, active: true, uid: firebaseUser.uid, focusPersonId });
+        shareConfigCache = { token, active: true, focusPersonId };
         await publishGuestViewNow();
         setShareStatus('Share link created and turned on. The guest view was published.');
         showToast('Share link created.');
@@ -3822,8 +3864,9 @@ import { configureSaveCore, LOG_CHECKPOINT_LIMIT, OFFLINE_SAVE_MESSAGE, appendCh
       return withSharingBusy(async () => {
         const oldToken = shareConfigCache.token;
         const token = generateShareToken();
-        await shareStore.rotate({ newToken: token, oldToken, active: Boolean(shareConfigCache.active), uid: firebaseUser.uid });
-        shareConfigCache = { token, active: Boolean(shareConfigCache.active) };
+        const focusPersonId = currentShareFocusId();
+        await shareStore.rotate({ newToken: token, oldToken, active: Boolean(shareConfigCache.active), uid: firebaseUser.uid, focusPersonId });
+        shareConfigCache = { token, active: Boolean(shareConfigCache.active), focusPersonId };
         setShareStatus('New link created. The old link stopped working immediately; send the new one to the family.');
         showToast('Share link regenerated. The old link no longer works.');
         return token;
@@ -3840,7 +3883,7 @@ import { configureSaveCore, LOG_CHECKPOINT_LIMIT, OFFLINE_SAVE_MESSAGE, appendCh
     function setShareLinkActive(active) {
       if (!canManageShareLink() || !shareConfigCache?.token) return null;
       return withSharingBusy(async () => {
-        await shareStore.setActive({ token: shareConfigCache.token, active, uid: firebaseUser.uid });
+        await shareStore.setActive({ token: shareConfigCache.token, active, uid: firebaseUser.uid, focusPersonId: currentShareFocusId() });
         shareConfigCache = { ...shareConfigCache, active: Boolean(active) };
         if (active) await publishGuestViewNow();
         setShareStatus(active ? 'The link is on. Visitors see the guest view.' : 'The link is off. Nobody can open the guest view with it until you turn it back on.');
@@ -3848,6 +3891,27 @@ import { configureSaveCore, LOG_CHECKPOINT_LIMIT, OFFLINE_SAVE_MESSAGE, appendCh
         return true;
       });
     }
+    function setShareFocusPerson(id) {
+      const focusPersonId = isWellFormedPersonId(id) && appState.persons[id] ? id : '';
+      shareFocusQuery = null;
+      if (!canManageShareLink()) return null;
+      if (!shareConfigCache?.token) {
+        shareConfigCache = { ...(shareConfigCache || {}), focusPersonId };
+        renderShareLinkCard();
+        return Promise.resolve(focusPersonId);
+      }
+      return withSharingBusy(async () => {
+        await shareStore.setFocusPerson({ token: shareConfigCache.token, active: Boolean(shareConfigCache.active), uid: firebaseUser.uid, focusPersonId });
+        shareConfigCache = { ...shareConfigCache, focusPersonId };
+        const person = focusPersonId ? appState.persons[focusPersonId] : null;
+        setShareStatus(person
+          ? 'The share link will open on ' + personShareLabel(person) + '.'
+          : 'The share link will open on the default root of the tree.');
+        showToast(person ? 'Share link now centers on ' + personShareLabel(person) + '.' : 'Share link focus cleared.');
+        return focusPersonId;
+      });
+    }
+
     function refreshGuestViewFromButton() {
       if (!canManageShareLink()) return null;
       return withSharingBusy(async () => {
@@ -3871,63 +3935,127 @@ import { configureSaveCore, LOG_CHECKPOINT_LIMIT, OFFLINE_SAVE_MESSAGE, appendCh
       card.classList.toggle('hidden', !allowed);
       if (!allowed) return;
       const filter = document.getElementById('suggestions-filter')?.value || 'pending';
-      const items = suggestionsCache.filter(sug => filter === 'all' || sug.status === 'pending');
-      document.getElementById('suggestions-pending-count').textContent = String(suggestionsCache.filter(sug => sug.status === 'pending').length);
+      const items = suggestionsCache.filter(s => filter === 'all' || s.status === 'pending');
+      document.getElementById('suggestions-pending-count').textContent = String(suggestionsCache.filter(s => s.status === 'pending').length);
       document.getElementById('suggestions-empty').classList.toggle('hidden', items.length > 0);
       const list = document.getElementById('suggestions-list');
-      list.innerHTML = items.map(sug => {
-        const person = appState.persons[sug.personId];
+      list.innerHTML = items.map(s => {
+        const act = suggestionAction(s);
+        const person = appState.persons[s.personId];
         const name = person ? getPersonName(person) : '(no longer in the tree)';
-        const nowVal = person ? currentValueForField(person, sug.field) : '';
-        const pill = sug.status === 'approved' ? 'bg-emerald-100 text-emerald-900' : sug.status === 'rejected' ? 'bg-slate-200 text-slate-700' : 'bg-amber-100 text-amber-900';
-        const reviewed = sug.status !== 'pending' && sug.reviewedByEmail ? `<p class="text-[11px] text-slate-500">${escapeHtml(sug.status === 'approved' ? 'Approved' : 'Rejected')} by ${escapeHtml(sug.reviewedByEmail)}${sug.reviewedAt ? ' · ' + escapeHtml(formatSuggestionDate(sug.reviewedAt)) : ''}</p>` : '';
-        const actions = sug.status === 'pending' ? `<div class="flex gap-2 pt-1">
-            <button type="button" data-suggestion-approve="${escapeHtml(sug.id)}" class="px-3 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold" ${person ? '' : 'disabled'}>${sug.field === 'other' ? 'Mark done' : 'Approve'}</button>
-            <button type="button" data-suggestion-reject="${escapeHtml(sug.id)}" class="px-3 py-1.5 rounded-lg border border-parchment-300 text-slate-700 hover:bg-parchment-100 text-xs font-semibold">Reject</button>
+        const nowVal = person ? currentValueForField(person, s.field) : '';
+        const pill = s.status === 'approved' ? 'bg-emerald-100 text-emerald-900' : s.status === 'rejected' ? 'bg-slate-200 text-slate-700' : 'bg-amber-100 text-amber-900';
+        const actionTone = act === 'delete' ? 'bg-rose-100 text-rose-900' : act === 'create' ? 'bg-indigo-100 text-indigo-900' : act === 'note' ? 'bg-slate-100 text-slate-800' : 'bg-sky-100 text-sky-900';
+        const reviewed = s.status !== 'pending' && s.reviewedByEmail ? `<p class="text-[11px] text-slate-500">${escapeHtml(s.status === 'approved' ? 'Approved' : 'Rejected')} by ${escapeHtml(s.reviewedByEmail)}${s.reviewedAt ? ' · ' + escapeHtml(formatSuggestionDate(s.reviewedAt)) : ''}</p>` : '';
+        const needsPerson = act !== 'note';
+        const approveDisabled = needsPerson && !person;
+        const approveLabel = act === 'note' ? 'Mark done' : (act === 'delete' ? 'Approve removal…' : 'Approve');
+        const actions = s.status === 'pending' ? `<div class="flex gap-2 pt-1">
+            <button type="button" data-suggestion-approve="${escapeHtml(s.id)}" class="px-3 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold" ${approveDisabled ? 'disabled' : ''}>${approveLabel}</button>
+            <button type="button" data-suggestion-reject="${escapeHtml(s.id)}" class="px-3 py-1.5 rounded-lg border border-parchment-300 text-slate-700 hover:bg-parchment-100 text-xs font-semibold">Reject</button>
           </div>` : '';
-        return `<article class="suggestion-item p-3 rounded-xl border border-parchment-200 bg-parchment-50/60 space-y-1 text-xs" data-suggestion-id="${escapeHtml(sug.id)}">
+        let body = '';
+        if (act === 'create') {
+          const pp = s.proposedPerson || {};
+          const proposedName = personDisplayName(pp) || s.newValue || 'Unnamed';
+          const bits = [suggestionRelationLabel(s.relation) || 'Relative', proposedName];
+          if (pp.sex === 'M') bits.push('Male');
+          else if (pp.sex === 'F') bits.push('Female');
+          if (pp.livingStatus === 'deceased') bits.push('Deceased');
+          else if (pp.livingStatus === 'living') bits.push('Living');
+          if (pp.birthDate) bits.push('b. ' + pp.birthDate);
+          if (pp.birthPlace) bits.push(pp.birthPlace);
+          if (pp.deathDate) bits.push('d. ' + pp.deathDate);
+          if (pp.deathPlace) bits.push(pp.deathPlace);
+          body = `<p class="text-slate-900">Proposed ${escapeHtml((suggestionRelationLabel(s.relation) || 'relative').toLowerCase())} of ${escapeHtml(name)}: <strong>${escapeHtml(proposedName)}</strong></p>
+          <p class="text-slate-700">${escapeHtml(bits.filter(Boolean).join(' · '))}</p>`;
+        } else if (act === 'delete') {
+          body = `<p class="text-slate-900">Propose removing <strong>${escapeHtml(name)}</strong> from the tree.</p>`;
+        } else if (act === 'note') {
+          body = `<p class="text-slate-900">Request: <strong>${escapeHtml(s.newValue || s.note || '')}</strong></p>`;
+        } else {
+          body = `<p class="text-slate-700">In the tree now: <span class="font-medium">${escapeHtml(nowVal || '—')}</span></p>
+          <p class="text-slate-900">Suggested: <strong>${escapeHtml(s.newValue || '')}</strong></p>`;
+        }
+        return `<article class="suggestion-item p-3 rounded-xl border border-parchment-200 bg-parchment-50/60 space-y-1 text-xs" data-suggestion-id="${escapeHtml(s.id)}" data-suggestion-action="${escapeHtml(act)}">
           <div class="flex flex-wrap items-center justify-between gap-2">
-            <p class="font-semibold text-slate-900">${escapeHtml(name)} · <span class="font-medium text-slate-700">${escapeHtml(suggestionFieldLabel(sug.field))}</span></p>
-            <span class="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${pill}">${escapeHtml(sug.status || 'pending')}</span>
+            <p class="font-semibold text-slate-900">${escapeHtml(name)} · <span class="font-medium text-slate-700">${escapeHtml(suggestionActionLabel(s))}</span></p>
+            <span class="flex items-center gap-1">
+              <span class="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${actionTone}">${escapeHtml(act)}</span>
+              <span class="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${pill}">${escapeHtml(s.status || 'pending')}</span>
+            </span>
           </div>
-          ${sug.field === 'other' ? '' : `<p class="text-slate-700">In the tree now: <span class="font-medium">${escapeHtml(nowVal || '—')}</span></p>`}
-          <p class="text-slate-900">${sug.field === 'other' ? 'Request' : 'Suggested'}: <strong>${escapeHtml(sug.newValue || '')}</strong></p>
-          ${sug.note ? `<p class="text-slate-600 italic">“${escapeHtml(sug.note)}”</p>` : ''}
-          <p class="text-[11px] text-slate-500">From ${escapeHtml(sug.email || '')}${sug.createdAt ? ' · ' + escapeHtml(formatSuggestionDate(sug.createdAt)) : ''}</p>
+          ${body}
+          ${s.note && act !== 'note' ? `<p class="text-slate-600 italic">“${escapeHtml(s.note)}”</p>` : ''}
+          <p class="text-[11px] text-slate-500">From ${escapeHtml(s.email || '')}${s.createdAt ? ' · ' + escapeHtml(formatSuggestionDate(s.createdAt)) : ''}</p>
           ${reviewed}
           ${actions}
         </article>`;
       }).join('');
     }
-    async function approveSuggestion(id) {
-      const sug = suggestionsCache.find(x => x.id === id);
-      if (!sug || sug.status !== 'pending' || !isAdminAuthorized()) return { ok: false };
-      const person = appState.persons[sug.personId];
-      if (!person) { showToast('That person is no longer in the tree.'); return { ok: false }; }
-      if (sug.field !== 'other') {
-        const label = suggestionFieldLabel(sug.field);
-        const write = commitMutation(
-          `Approved suggestion from ${sug.email}: ${label} of ${getPersonName(person)} → ${sug.newValue}`,
-          (st) => {
-            const r = applySuggestionToState(st, sug, { idFactory: generateId });
-            if (!r.ok) throw new Error(r.error || 'not applied');
-          },
-          'Suggestions'
-        );
-        if (!write) return { ok: false };
-        const result = await write;
-        if (!result || result.ok === false) { showToast('The tree was not saved, so the suggestion is still pending.'); return { ok: false, result }; }
-      }
+    async function stampSuggestionApproved(s, toast) {
       try {
-        await shareStore.reviewSuggestion(id, { status: 'approved', email: getActiveAdminEmail(), uid: firebaseUser.uid, reviewNote: sug.field === 'other' ? 'Marked done; no automatic change.' : '' });
+        const act = suggestionAction(s);
+        await shareStore.reviewSuggestion(s.id, { status: 'approved', email: getActiveAdminEmail(), uid: firebaseUser.uid, reviewNote: act === 'note' ? 'Marked done; no automatic change.' : '' });
       } catch (err) {
         showToast('The change was applied, but marking the suggestion approved failed: ' + (formatFirestoreError(err).text || err?.code));
         return { ok: false, error: err };
       }
-      Object.assign(sug, { status: 'approved', reviewedByEmail: getActiveAdminEmail(), reviewedAt: new Date() });
+      Object.assign(s, { status: 'approved', reviewedByEmail: getActiveAdminEmail(), reviewedAt: new Date() });
       renderSuggestions();
-      showToast(sug.field === 'other' ? 'Suggestion marked done.' : 'Suggestion approved and applied to the tree.');
+      showToast(toast);
       return { ok: true };
+    }
+    async function applyApprovedSuggestion(s, summary) {
+      const write = commitMutation(
+        summary,
+        (st) => {
+          const r = applySuggestionToState(st, s, { idFactory: generateId });
+          if (!r.ok) throw new Error(r.error || 'not applied');
+        },
+        'Suggestions'
+      );
+      if (!write) return { ok: false };
+      const result = await write;
+      if (!result || result.ok === false) { showToast('The tree was not saved, so the suggestion is still pending.'); return { ok: false, result }; }
+      return { ok: true, result };
+    }
+    async function approveSuggestion(id, opts = {}) {
+      const s = suggestionsCache.find(x => x.id === id);
+      if (!s || s.status !== 'pending' || !isAdminAuthorized()) return { ok: false };
+      const act = suggestionAction(s);
+      const person = appState.persons[s.personId];
+      if (act === 'note') {
+        return stampSuggestionApproved(s, 'Suggestion marked done.');
+      }
+      if (!person) { showToast('That person is no longer in the tree.'); return { ok: false }; }
+      if (act === 'delete') {
+        const impact = describeDeleteImpact(appState, s.personId);
+        if (impact.refuse) { showToast(impact.summary); return { ok: false, refuse: true, impact }; }
+        if (!opts.confirmed) {
+          openConfirmActionModal({
+            title: 'Approve removing this person?',
+            description: impact.summary + ' This uses the same detach-and-delete path as a normal editor delete.',
+            confirmLabel: 'Approve and remove',
+            onConfirm: () => { approveSuggestion(id, { confirmed: true }); }
+          });
+          return { ok: false, needsConfirm: true, impact };
+        }
+        const applied = await applyApprovedSuggestion(s, `Approved suggestion from ${s.email}: removed ${getPersonName(person)}`);
+        if (!applied.ok) return applied;
+        return stampSuggestionApproved(s, 'Suggestion approved and the person was removed.');
+      }
+      if (act === 'create') {
+        const rel = (suggestionRelationLabel(s.relation) || 'relative').toLowerCase();
+        const proposed = personDisplayName(s.proposedPerson) || s.newValue || 'a relative';
+        const applied = await applyApprovedSuggestion(s, `Approved suggestion from ${s.email}: added ${rel} ${proposed} of ${getPersonName(person)}`);
+        if (!applied.ok) return applied;
+        return stampSuggestionApproved(s, 'Suggestion approved and the new relative was added to the tree.');
+      }
+      const label = suggestionFieldLabel(s.field);
+      const applied = await applyApprovedSuggestion(s, `Approved suggestion from ${s.email}: ${label} of ${getPersonName(person)} → ${s.newValue}`);
+      if (!applied.ok) return applied;
+      return stampSuggestionApproved(s, 'Suggestion approved and applied to the tree.');
     }
     async function rejectSuggestion(id) {
       const sug = suggestionsCache.find(x => x.id === id);
@@ -3949,6 +4077,28 @@ import { configureSaveCore, LOG_CHECKPOINT_LIMIT, OFFLINE_SAVE_MESSAGE, appendCh
       document.getElementById('btn-share-regenerate')?.addEventListener('click', () => promptRegenerateShareLink());
       document.getElementById('btn-share-refresh')?.addEventListener('click', () => refreshGuestViewFromButton());
       document.getElementById('share-link-active')?.addEventListener('change', (e) => { setShareLinkActive(Boolean(e.target.checked)); });
+      const focusSearch = document.getElementById('share-focus-search');
+      focusSearch?.addEventListener('focus', () => { shareFocusQuery = focusSearch.value || ''; openShareFocusList(shareFocusQuery); });
+      focusSearch?.addEventListener('input', () => { shareFocusQuery = focusSearch.value; openShareFocusList(shareFocusQuery); });
+      focusSearch?.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') { closeShareFocusList(); shareFocusQuery = null; paintShareFocusControls(); }
+      });
+      document.getElementById('share-focus-list')?.addEventListener('mousedown', (e) => {
+        const li = e.target.closest('[data-share-focus-id]');
+        if (!li) return;
+        e.preventDefault();
+        closeShareFocusList();
+        setShareFocusPerson(li.getAttribute('data-share-focus-id'));
+      });
+      document.getElementById('btn-share-focus-clear')?.addEventListener('click', () => setShareFocusPerson(''));
+      document.addEventListener('mousedown', (e) => {
+        const wrap = document.getElementById('share-focus-wrap');
+        if (wrap && !wrap.contains(e.target)) {
+          closeShareFocusList();
+          shareFocusQuery = null;
+          paintShareFocusControls();
+        }
+      });
       document.getElementById('btn-suggestions-reload')?.addEventListener('click', () => refreshSharingTab());
       document.getElementById('suggestions-filter')?.addEventListener('change', () => renderSuggestions());
       document.getElementById('suggestions-list')?.addEventListener('click', (e) => {
@@ -4036,6 +4186,10 @@ import { configureSaveCore, LOG_CHECKPOINT_LIMIT, OFFLINE_SAVE_MESSAGE, appendCh
         regenerateShareLink,
         promptRegenerateShareLink,
         setShareLinkActive,
+        setShareFocusPerson,
+        openShareFocusList,
+        closeShareFocusList,
+        currentShareUrl,
         refreshGuestViewFromButton,
         approveSuggestion,
         rejectSuggestion,

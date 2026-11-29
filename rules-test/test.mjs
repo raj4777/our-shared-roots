@@ -460,6 +460,22 @@ await env.clearFirestore(); await seed();
   await check('suggest: admin approves, stamped with their identity', true, () => updateDoc(doc(adm, 'suggestions', 's1'), { status: 'approved', reviewedByEmail: ADMIN, reviewedByUid: 'uid-adm', reviewedAt: serverTimestamp(), reviewNote: '' }));
   await check('suggest: a reviewed suggestion cannot be re-reviewed', false, () => updateDoc(doc(sup, 'suggestions', 's1'), { status: 'rejected', reviewedByEmail: SUPER, reviewedByUid: 'uid-super', reviewedAt: serverTimestamp() }));
   await check('suggest: super admin rejects another', true, () => updateDoc(doc(sup, 'suggestions', 's-linked'), { status: 'rejected', reviewedByEmail: SUPER, reviewedByUid: 'uid-super', reviewedAt: serverTimestamp() }));
+  const mkCreate = (email, uid, extra = {}) => ({ ...buildSuggestion({ personId: 'p1', action: 'create', relation: 'child', proposedPerson: { given: 'Ria', surname: 'Example', sex: 'F', livingStatus: 'living' }, note: 'our daughter', email, uid, ...extra }), createdAt: serverTimestamp(), ...extra });
+  await check('suggest: Google user can propose a new child', true, () => setDoc(doc(G, 'suggestions', 's-create'), mkCreate('cousin@example.com', 'uid-g1')));
+  await check('suggest: create without a relation is refused', false, () => setDoc(doc(G, 'suggestions', 's-create-bad-rel'), mkCreate('cousin@example.com', 'uid-g1', { relation: '' })));
+  await check('suggest: create with an unknown relation is refused', false, () => setDoc(doc(G, 'suggestions', 's-create-bad-rel2'), mkCreate('cousin@example.com', 'uid-g1', { relation: 'cousin' })));
+  await check('suggest: create without a first or last name is refused', false, () => setDoc(doc(G, 'suggestions', 's-create-noname'), mkCreate('cousin@example.com', 'uid-g1', { proposedPerson: { given: '', surname: '', sex: 'F', livingStatus: 'living' } })));
+  await check('suggest: create cannot smuggle extra person fields', false, () => setDoc(doc(G, 'suggestions', 's-create-extra'), mkCreate('cousin@example.com', 'uid-g1', { proposedPerson: { given: 'Ria', surname: 'Example', sex: 'F', livingStatus: 'living', emails: 'hidden@example.com' } })));
+  await check('suggest: Google user can propose a removal with a reason', true, () => setDoc(doc(G, 'suggestions', 's-del'), { ...buildSuggestion({ personId: 'p1', action: 'delete', note: 'This was entered twice.', email: 'cousin@example.com', uid: 'uid-g1' }), createdAt: serverTimestamp() }));
+  await check('suggest: delete without a reason is refused', false, () => setDoc(doc(G, 'suggestions', 's-del-noreason'), { ...buildSuggestion({ personId: 'p1', action: 'delete', note: '', email: 'cousin@example.com', uid: 'uid-g1' }), createdAt: serverTimestamp() }));
+  await check('suggest: a free-text note is accepted', true, () => setDoc(doc(G, 'suggestions', 's-note'), { ...buildSuggestion({ personId: 'p1', action: 'note', newValue: 'Please check the village name.', email: 'cousin@example.com', uid: 'uid-g1' }), createdAt: serverTimestamp() }));
+  await check('suggest: a note with no text is refused', false, () => setDoc(doc(G, 'suggestions', 's-note-empty'), { ...buildSuggestion({ personId: 'p1', action: 'note', newValue: '', note: '', email: 'cousin@example.com', uid: 'uid-g1' }), createdAt: serverTimestamp() }));
+  await check('suggest: anonymous still cannot create a relative', false, () => setDoc(doc(an1, 'suggestions', 's-create-anon'), mkCreate('x@example.com', 'uid-anon1')));
+  await check('share: super admin can store a focus person on the link', true, () => { const b = writeBatch(sup); b.update(doc(sup, 'shareLinks', TOKEN2), { focusPersonId: 'gp' }); b.set(doc(sup, 'shareConfig', ARCHIVE_ID), { token: TOKEN2, active: true, treeId: ARCHIVE_ID, updatedAt: serverTimestamp(), updatedByUid: 'uid-super', focusPersonId: 'gp' }); return b.commit(); });
+  await check('share: editor cannot set the focus person', false, () => updateDoc(doc(ed, 'shareLinks', TOKEN2), { focusPersonId: 'p1' }));
+  await check('share: a too-long focus person id is refused', false, () => updateDoc(doc(sup, 'shareLinks', TOKEN2), { focusPersonId: 'x'.repeat(101) }));
+  await check('share: anonymous still cannot read shareConfig even with a focus person', false, () => getDoc(doc(an3, 'shareConfig', ARCHIVE_ID)));
+
 }
 
 await seed();

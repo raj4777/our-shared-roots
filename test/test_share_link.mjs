@@ -74,7 +74,7 @@ const back = SC.guestStateFromDoc(gFields);
 assert(back && Object.keys(back.persons).length === 5 && back.accessControl.permissions.length === 0, 'guest document round-trips into a renderable state');
 
 const sug = SC.buildSuggestion({ personId: 'p1', field: 'birthPlace', oldValue: 'Testville', newValue: '  Pune  ', note: ' aunt ', email: 'Cousin@Example.com', uid: 'u1' });
-assert(JSON.stringify(Object.keys(sug).sort()) === JSON.stringify(['email', 'field', 'newValue', 'note', 'oldValue', 'personId', 'status', 'uid']) && sug.status === 'pending' && sug.email === 'cousin@example.com' && sug.newValue === 'Pune', 'suggestion shape matches the rules (pending, lowercased email, trimmed)');
+assert(JSON.stringify(Object.keys(sug).sort()) === JSON.stringify(['action', 'email', 'field', 'newValue', 'note', 'oldValue', 'personId', 'proposedPerson', 'relation', 'status', 'uid']) && sug.action === 'update' && sug.relation === '' && sug.proposedPerson && Object.keys(sug.proposedPerson).length === 0 && sug.status === 'pending' && sug.email === 'cousin@example.com' && sug.newValue === 'Pune', 'suggestion shape matches the rules (pending, lowercased email, trimmed, action/relation/proposedPerson present)');
 assert(SC.buildSuggestion({ personId: 'p1', field: 'superAdminEmail', newValue: 'x', email: 'a@b.c', uid: 'u' }).field === 'other', 'unknown field names fall back to "other"');
 assert(SC.validateSuggestion({ ...sug, email: '' }) !== '' && SC.validateSuggestion({ ...sug, newValue: '' }) !== '' && SC.validateSuggestion(sug) === '', 'validation needs a Google email and a value');
 {

@@ -3,8 +3,8 @@
 // functions they already import, so this file never loads Firebase itself.
 //
 // Document IDs follow the archive id from config.js (default: familytree):
-//   shareConfig/{archiveId}           Super Admin only: { token, active, treeId, updatedAt, updatedByUid }
-//   shareLinks/{token}                Super Admin only (get by id, never listed): { active, treeId, createdAt, createdByUid }
+//   shareConfig/{archiveId}           Super Admin only: { token, active, treeId, updatedAt, updatedByUid, focusPersonId? }
+//   shareLinks/{token}                Super Admin only (get by id, never listed): { active, treeId, createdAt, createdByUid, focusPersonId? }
 //   guestAccess/{uid}                 the visitor's own pointer: { token, createdAt }
 //   archives/{archiveId}_guest        redacted tree for link visitors (written by editors)
 //   suggestions/{id}                  suggested changes from Google-signed-in users
@@ -31,6 +31,7 @@ export function shareConfigPath(treeId) { return ['shareConfig', resolveTreeId(t
 export function guestDocPath(treeId) { return ['archives', resolveTreeId(treeId) + '_guest']; }
 export const GUEST_FORMAT = 'guest-v1';
 export const GUEST_TOKEN_STORAGE_KEY = 'osr_guest_token_v1';
+export const SHARE_FOCUS_STORAGE_KEY = 'osr_share_focus_v1';
 export const GUEST_BANNER_TEXT = 'Viewing as guest. Sign in with Google to see full details.';
 export const TOKEN_BYTES = 32; // 256 bits -> 43 base64url characters
 
@@ -54,12 +55,27 @@ export function readShareTokenFromUrl(href) {
   } catch (e) { return ''; }
 }
 
-// The tree page lives next to admin.html, so the link is "<this folder>/?t=<token>".
-export function buildShareUrl(pageHref, token) {
+export function isWellFormedPersonId(id) {
+  return typeof id === 'string' && /^[A-Za-z0-9_-]{1,100}$/.test(id);
+}
+
+export function readShareFocusFromUrl(href) {
+  try {
+    const p = new URL(href).searchParams.get('p');
+    return isWellFormedPersonId(p) ? p : '';
+  } catch (e) { return ''; }
+}
+
+// The tree page lives next to admin.html. A focused link is
+// "<this folder>/?t=<token>&p=<personId>". The person id is on the URL (not
+// only on the shareLinks doc) so guests and signed-in members can both honour
+// it: only the Super Admin can read shareLinks/{token}.
+export function buildShareUrl(pageHref, token, focusPersonId) {
   const u = new URL('./', pageHref);
   u.search = '';
   u.hash = '';
   u.searchParams.set('t', token);
+  if (isWellFormedPersonId(focusPersonId)) u.searchParams.set('p', focusPersonId);
   return u.toString();
 }
 
@@ -67,6 +83,41 @@ export function stripShareTokenFromUrl(href) {
   const u = new URL(href);
   u.searchParams.delete('t');
   return u.toString();
+}
+
+export function birthYearOfPerson(person) {
+  const ev = (Array.isArray(person && person.events) ? person.events : []).find(e => e && e.type === 'BIRT');
+  const m = String((ev && ev.date) || '').match(/((?:1[0-9]{3}|20[0-9]{2}))/);
+  return m ? m[1] : '';
+}
+
+export function personDisplayName(person) {
+  if (!person) return '';
+  const parts = [person.prefix, person.given, person.surname, person.suffix].map(v => String(v || '').trim()).filter(Boolean);
+  return parts.join(' ') || 'Unnamed';
+}
+
+// "Name (birth year)" so two people with the same name can be told apart.
+export function personShareLabel(person) {
+  const name = personDisplayName(person) || 'Unnamed';
+  const year = birthYearOfPerson(person);
+  return year ? `${name} (${year})` : name;
+}
+
+export function filterPeopleForShare(persons, query) {
+  const list = Object.values(persons || {}).filter(p => p && p.id);
+  const q = String(query || '').trim().toLowerCase();
+  const rows = list.map(p => ({ id: p.id, label: personShareLabel(p), person: p }));
+  rows.sort((a, b) => a.label.localeCompare(b.label, undefined, { sensitivity: 'base' }));
+  if (!q) return rows;
+  return rows.filter(r => r.label.toLowerCase().includes(q) || r.id.toLowerCase().includes(q));
+}
+
+export function resolveShareFocusPersonId(persons, requestedId, fallbackId) {
+  if (requestedId && persons && persons[requestedId]) return requestedId;
+  if (fallbackId && persons && persons[fallbackId]) return fallbackId;
+  const ids = Object.keys(persons || {});
+  return ids[0] || '';
 }
 
 // ---------------------------------------------------------------- redaction
@@ -182,10 +233,31 @@ export const SUGGESTION_FIELDS = [
 ];
 export const SUGGESTION_FIELD_KEYS = SUGGESTION_FIELDS.map(f => f.key);
 export const SUGGESTION_MAX = 2000;
+export const SUGGESTION_ACTIONS = ['update', 'create', 'delete', 'note'];
+export const SUGGESTION_RELATIONS = ['parent', 'child', 'spouse', 'sibling'];
+export const PROPOSED_PERSON_KEYS = ['prefix', 'given', 'surname', 'suffix', 'nickname', 'sex', 'livingStatus', 'birthDate', 'birthPlace', 'deathDate', 'deathPlace'];
 
 export function suggestionFieldLabel(key) {
   const f = SUGGESTION_FIELDS.find(x => x.key === key);
   return f ? f.label : key;
+}
+
+export function suggestionAction(s) {
+  if (s && SUGGESTION_ACTIONS.includes(s.action)) return s.action;
+  if (s && s.field === 'other') return 'note';
+  return 'update';
+}
+
+export function suggestionRelationLabel(relation) {
+  return ({ parent: 'Parent', child: 'Child', spouse: 'Spouse', sibling: 'Sibling' })[relation] || relation || '';
+}
+
+export function suggestionActionLabel(s) {
+  const act = suggestionAction(s);
+  if (act === 'create') return 'New ' + (suggestionRelationLabel(s.relation) || 'relative').toLowerCase();
+  if (act === 'delete') return 'Remove person';
+  if (act === 'note') return 'Note';
+  return suggestionFieldLabel(s && s.field);
 }
 
 function eventFor(person, type) {
@@ -205,17 +277,228 @@ export function currentValueForField(person, field) {
   }
 }
 
+export function sanitizeProposedPerson(raw) {
+  const src = raw && typeof raw === 'object' ? raw : {};
+  const out = {};
+  PROPOSED_PERSON_KEYS.forEach(k => { out[k] = str(typeof src[k] === 'string' ? src[k].trim() : src[k], k === 'prefix' || k === 'suffix' || k === 'sex' || k === 'livingStatus' ? 40 : SUGGESTION_MAX); });
+  out.sex = (out.sex === 'M' || out.sex === 'F') ? out.sex : 'U';
+  out.livingStatus = out.livingStatus === 'deceased' ? 'deceased' : 'living';
+  return out;
+}
+
+// Same approved surname rules as the editor, used only to fill empty fields.
+export function applySpouseNameDefaults(anchor, person) {
+  const husbandToWife = Boolean(anchor && anchor.sex === 'M' && person && person.sex === 'F');
+  const anchorSurname = String((anchor && anchor.surname) || '').trim();
+  const currentSurname = String((person && person.surname) || '').trim();
+  const currentMaiden = String((person && person.altName) || '').trim();
+  const out = { surname: currentSurname, altName: currentMaiden };
+  if (husbandToWife) {
+    if (!currentSurname) {
+      out.surname = anchorSurname;
+    } else if (anchorSurname && currentSurname !== anchorSurname) {
+      if (!currentMaiden) out.altName = currentSurname;
+      out.surname = anchorSurname;
+    }
+  } else if (!currentSurname) {
+    out.surname = anchorSurname;
+  }
+  return out;
+}
+
+export function defaultSurnameForNewChild(anchor, state, currentSurname) {
+  const existing = String(currentSurname || '').trim();
+  if (existing) return existing;
+  const anchorId = anchor && anchor.id;
+  const families = (state && state.families) || {};
+  const persons = (state && state.persons) || {};
+  const fam = Object.values(families).find((f) => f && (f.partner1Id === anchorId || f.partner2Id === anchorId));
+  const p1 = fam && fam.partner1Id ? persons[fam.partner1Id] : null;
+  const p2 = fam && fam.partner2Id ? persons[fam.partner2Id] : null;
+  const father = (p1 && p1.sex === 'M') ? p1 : (p2 && p2.sex === 'M') ? p2 : null;
+  if (father) {
+    const fromFather = String(father.surname || '').trim();
+    if (fromFather) return fromFather;
+  }
+  return String((anchor && anchor.surname) || '').trim();
+}
+
+// Prefill only: a surname the contributor already typed is kept.
+export function applyNamePrefill(anchor, relation, proposed, state) {
+  const p = sanitizeProposedPerson(proposed);
+  const typedSurname = String((proposed && proposed.surname) || '').trim();
+  if (typedSurname) return p;
+  if (relation === 'spouse') {
+    const defs = applySpouseNameDefaults(anchor, p);
+    p.surname = defs.surname;
+    if (!p.altName) p.altName = defs.altName;
+  } else if (relation === 'child') {
+    p.surname = defaultSurnameForNewChild(anchor, state, '');
+  } else if (relation === 'parent' || relation === 'sibling') {
+    p.surname = String((anchor && anchor.surname) || '').trim();
+  }
+  return p;
+}
+
+function personFromProposed(id, proposed, idFactory) {
+  const p = sanitizeProposedPerson(proposed);
+  const ev = [];
+  if (p.birthDate || p.birthPlace) ev.push({ id: idFactory ? idFactory('evt') : ('evt_' + id + '_b'), type: 'BIRT', date: p.birthDate, place: p.birthPlace });
+  if (p.deathDate || p.deathPlace) ev.push({ id: idFactory ? idFactory('evt') : ('evt_' + id + '_d'), type: 'DEAT', date: p.deathDate, place: p.deathPlace });
+  return {
+    id,
+    prefix: p.prefix, given: p.given, surname: p.surname, suffix: p.suffix, nickname: p.nickname,
+    sex: p.sex, livingStatus: p.livingStatus,
+    emails: [], photoUrl: '', media: [], bio: '', events: ev, assertions: [], customTags: []
+  };
+}
+
+export function applyCreateRelativeToState(state, s, { idFactory } = {}) {
+  const anchor = state && state.persons && state.persons[s.personId];
+  if (!anchor) return { ok: false, applied: false, error: 'That person is no longer in the tree.' };
+  const relation = SUGGESTION_RELATIONS.includes(s.relation) ? s.relation : '';
+  if (!relation) return { ok: false, applied: false, error: 'Choose how this person is related.' };
+  const names = applyNamePrefill(anchor, relation, s.proposedPerson || {}, state);
+  if (!names.given && !names.surname) return { ok: false, applied: false, error: 'Give the new person a first or last name.' };
+  const makeId = idFactory || ((prefix) => prefix + '_' + Date.now().toString(36));
+  const newId = makeId('p');
+  state.persons[newId] = personFromProposed(newId, names, makeId);
+  if (relation === 'parent') {
+    let parentFam = Object.values(state.families).find(f => (f.children || []).some(c => c.personId === s.personId));
+    if (parentFam && (!parentFam.partner1Id || !parentFam.partner2Id)) {
+      if (!parentFam.partner1Id) parentFam.partner1Id = newId;
+      else parentFam.partner2Id = newId;
+    } else {
+      const famId = makeId('f');
+      state.families[famId] = { id: famId, partner1Id: newId, partner2Id: null, marriageDate: '', marriagePlace: '', status: 'married', children: [{ personId: s.personId, linkage: 'biological' }] };
+    }
+  } else if (relation === 'spouse') {
+    const openFam = Object.values(state.families).find(f =>
+      (f.partner1Id === s.personId && !f.partner2Id) || (f.partner2Id === s.personId && !f.partner1Id)
+    );
+    if (openFam) {
+      if (!openFam.partner1Id) openFam.partner1Id = newId;
+      else openFam.partner2Id = newId;
+    } else {
+      const famId = makeId('f');
+      state.families[famId] = { id: famId, partner1Id: s.personId, partner2Id: newId, marriageDate: '', marriagePlace: '', status: 'married', children: [] };
+    }
+  } else if (relation === 'child') {
+    let fam = Object.values(state.families).find(f => f.partner1Id === s.personId || f.partner2Id === s.personId);
+    if (!fam) {
+      const famId = makeId('f');
+      fam = { id: famId, partner1Id: s.personId, partner2Id: null, marriageDate: '', marriagePlace: '', status: 'married', children: [] };
+      state.families[famId] = fam;
+    }
+    fam.children = fam.children || [];
+    fam.children.push({ personId: newId, linkage: 'biological' });
+  } else if (relation === 'sibling') {
+    let parentFam = Object.values(state.families).find(f => (f.children || []).some(c => c.personId === s.personId));
+    if (!parentFam) {
+      const parentId = makeId('p');
+      const psurname = String(anchor.surname || names.surname || '').trim();
+      state.persons[parentId] = { id: parentId, given: 'Parent', surname: psurname, altName: '', sex: 'U', livingStatus: 'deceased', emails: [], photoUrl: '', media: [], bio: '', events: [], assertions: [], customTags: [] };
+      const famId = makeId('f');
+      parentFam = { id: famId, partner1Id: parentId, partner2Id: null, marriageDate: '', marriagePlace: '', status: 'married', children: [{ personId: s.personId, linkage: 'biological' }] };
+      state.families[famId] = parentFam;
+    }
+    parentFam.children = parentFam.children || [];
+    parentFam.children.push({ personId: newId, linkage: 'biological' });
+  }
+  const who = personDisplayName(state.persons[newId]) || 'a relative';
+  const of = personDisplayName(anchor) || 'the selected person';
+  return { ok: true, applied: true, personId: newId, summary: `Added ${suggestionRelationLabel(relation).toLowerCase()} ${who} of ${of}` };
+}
+
+export function describeDeleteImpact(state, personId) {
+  const person = state && state.persons && state.persons[personId];
+  if (!person) return { refuse: true, reason: 'That person is no longer in the tree.', partners: [], children: [], parents: [], isCentral: false, isLast: false, summary: 'That person is no longer in the tree.' };
+  const ids = Object.keys(state.persons || {});
+  const isLast = ids.length <= 1;
+  const partners = [];
+  const children = [];
+  const parents = [];
+  Object.values(state.families || {}).forEach(f => {
+    if (!f) return;
+    const isPartner = f.partner1Id === personId || f.partner2Id === personId;
+    if (isPartner) {
+      const otherId = f.partner1Id === personId ? f.partner2Id : f.partner1Id;
+      if (otherId && state.persons[otherId]) partners.push(otherId);
+      (f.children || []).forEach(c => { if (c && c.personId && state.persons[c.personId]) children.push(c.personId); });
+    }
+    if ((f.children || []).some(c => c && c.personId === personId)) {
+      [f.partner1Id, f.partner2Id].forEach(id => { if (id && state.persons[id]) parents.push(id); });
+    }
+  });
+  const uniq = arr => [...new Set(arr)];
+  const P = uniq(partners), C = uniq(children), R = uniq(parents);
+  const nameOf = id => personDisplayName(state.persons[id]) || id;
+  const bits = [];
+  if (P.length) bits.push('partner' + (P.length > 1 ? 's ' : ' ') + P.map(nameOf).join(', '));
+  if (C.length) bits.push('child' + (C.length > 1 ? 'ren ' : ' ') + C.map(nameOf).join(', '));
+  if (R.length) bits.push('parent' + (R.length > 1 ? 's ' : ' ') + R.map(nameOf).join(', '));
+  let summary, refuse = false, reason = '';
+  if (isLast) {
+    refuse = true;
+    reason = 'This is the only person in the tree, so they cannot be removed.';
+    summary = reason;
+  } else if (bits.length) {
+    summary = 'Removing them will detach their links to ' + bits.join('; ') + '. Those relatives stay in the tree.';
+  } else {
+    summary = 'They have no remaining family links in the tree.';
+  }
+  return { refuse, reason, partners: P, children: C, parents: R, isCentral: state.centralPersonId === personId, isLast, summary };
+}
+
+export function applyPersonDeletion(state, personId) {
+  const impact = describeDeleteImpact(state, personId);
+  if (impact.refuse) return { ok: false, applied: false, error: impact.reason, impact };
+  const person = state.persons[personId];
+  const name = personDisplayName(person) || 'a person';
+  delete state.persons[personId];
+  Object.keys(state.families || {}).forEach(fid => {
+    const f = state.families[fid];
+    if (!f) return;
+    if (f.partner1Id === personId) f.partner1Id = null;
+    if (f.partner2Id === personId) f.partner2Id = null;
+    f.children = (f.children || []).filter(c => c.personId !== personId);
+    if (!f.partner1Id && !f.partner2Id && f.children.length === 0) delete state.families[fid];
+  });
+  if (state.selectedPersonId === personId) state.selectedPersonId = Object.keys(state.persons)[0] || null;
+  if (state.centralPersonId === personId) state.centralPersonId = state.selectedPersonId;
+  return { ok: true, applied: true, summary: 'Removed ' + name, impact };
+}
+
+function autoNewValue(action, field, newValue, relation, proposed, note) {
+  const typed = str(String(newValue == null ? '' : newValue).trim(), SUGGESTION_MAX);
+  if (typed) return typed;
+  if (action === 'create') {
+    const p = sanitizeProposedPerson(proposed);
+    const name = [p.given, p.surname].filter(Boolean).join(' ').trim();
+    return str((suggestionRelationLabel(relation) + (name ? ' ' + name : '')).trim() || 'New relative', SUGGESTION_MAX);
+  }
+  if (action === 'delete') return 'Remove from the tree';
+  if (action === 'note') return str(String(note || '').trim(), SUGGESTION_MAX);
+  return '';
+}
+
 // Exactly the fields the rules accept on create (createdAt is added by the store).
-export function buildSuggestion({ personId, field, oldValue, newValue, note, email, uid }) {
+export function buildSuggestion({ personId, action, field, oldValue, newValue, note, email, uid, relation, proposedPerson }) {
+  const act = SUGGESTION_ACTIONS.includes(action) ? action : (field === 'other' ? 'note' : 'update');
+  const rel = (act === 'create' && SUGGESTION_RELATIONS.includes(relation)) ? relation : '';
+  const proposed = act === 'create' ? sanitizeProposedPerson(proposedPerson) : {};
   const s = {
     personId: str(personId, 100),
-    field: SUGGESTION_FIELD_KEYS.includes(field) ? field : 'other',
+    action: act,
+    field: (act === 'update' && SUGGESTION_FIELD_KEYS.includes(field) && field !== 'other') ? field : (act === 'note' ? 'other' : 'other'),
     oldValue: str(oldValue, SUGGESTION_MAX),
-    newValue: str(String(newValue == null ? '' : newValue).trim(), SUGGESTION_MAX),
+    newValue: autoNewValue(act, field, newValue, rel, proposed, note),
     note: str(String(note == null ? '' : note).trim(), SUGGESTION_MAX),
     email: String(email || '').trim().toLowerCase(),
     uid: String(uid || ''),
-    status: 'pending'
+    status: 'pending',
+    relation: rel,
+    proposedPerson: proposed
   };
   return s;
 }
@@ -223,7 +506,16 @@ export function buildSuggestion({ personId, field, oldValue, newValue, note, ema
 export function validateSuggestion(s) {
   if (!s.personId) return 'Choose a person first.';
   if (!s.email || !s.uid) return 'Sign in with Google to suggest a change.';
-  if (!s.newValue) return s.field === 'other' ? 'Describe the change.' : 'Enter the new value.';
+  const act = suggestionAction(s);
+  if (act === 'delete') return s.note ? '' : 'Please give a reason for removing this person.';
+  if (act === 'create') {
+    if (!SUGGESTION_RELATIONS.includes(s.relation)) return 'Choose how this person is related.';
+    const p = s.proposedPerson || {};
+    if (!String(p.given || '').trim() && !String(p.surname || '').trim()) return 'Enter a first or last name.';
+    return '';
+  }
+  if (act === 'note') return (s.newValue || s.note) ? '' : 'Describe the change.';
+  if (!s.newValue) return 'Enter the new value.';
   return '';
 }
 
@@ -238,10 +530,16 @@ function ensureEvent(person, type, idFactory) {
 }
 
 // Applies an approved suggestion to the tree state in place.
-// Returns { ok, applied, summary } ; "other" is approved without a tree edit.
+// Returns { ok, applied, summary } ; "note" is approved without a tree edit.
 export function applySuggestionToState(state, s, { idFactory } = {}) {
+  const act = suggestionAction(s);
+  if (act === 'create') return applyCreateRelativeToState(state, s, { idFactory });
+  if (act === 'delete') return applyPersonDeletion(state, s.personId);
   const person = state && state.persons && state.persons[s.personId];
   if (!person) return { ok: false, applied: false, error: 'That person is no longer in the tree.' };
+  if (act === 'note' || s.field === 'other') {
+    return { ok: true, applied: false, summary: 'Marked done: ' + (s.newValue || s.note || suggestionFieldLabel('other')) };
+  }
   const label = suggestionFieldLabel(s.field);
   const v = s.newValue;
   switch (s.field) {
@@ -270,19 +568,35 @@ export function createShareStore(getDb, fs, opts = {}) {
     },
     // Creates a new link. If oldToken is given, that link is deleted in the
     // same batch, so the old URL stops working at once.
-    async rotate({ newToken, oldToken, active, uid }) {
+    async rotate({ newToken, oldToken, active, uid, focusPersonId }) {
       const id = treeId();
+      const focus = isWellFormedPersonId(focusPersonId) ? focusPersonId : '';
       const b = fs.writeBatch(getDb());
-      b.set(d('shareLinks', newToken), { active: Boolean(active), treeId: id, createdAt: fs.serverTimestamp(), createdByUid: uid });
+      const link = { active: Boolean(active), treeId: id, createdAt: fs.serverTimestamp(), createdByUid: uid, focusPersonId: focus };
+      b.set(d('shareLinks', newToken), link);
       if (oldToken && oldToken !== newToken) b.delete(d('shareLinks', oldToken));
-      b.set(d(...shareConfigPath(id)), { token: newToken, active: Boolean(active), treeId: id, updatedAt: fs.serverTimestamp(), updatedByUid: uid });
+      const cfg = { token: newToken, active: Boolean(active), treeId: id, updatedAt: fs.serverTimestamp(), updatedByUid: uid, focusPersonId: focus };
+      b.set(d(...shareConfigPath(id)), cfg);
       await b.commit();
     },
-    async setActive({ token, active, uid }) {
+    async setActive({ token, active, uid, focusPersonId }) {
       const id = treeId();
+      const focus = isWellFormedPersonId(focusPersonId) ? focusPersonId : '';
       const b = fs.writeBatch(getDb());
-      b.update(d('shareLinks', token), { active: Boolean(active) });
-      b.set(d(...shareConfigPath(id)), { token, active: Boolean(active), treeId: id, updatedAt: fs.serverTimestamp(), updatedByUid: uid });
+      b.update(d('shareLinks', token), { active: Boolean(active), focusPersonId: focus });
+      const cfg = { token, active: Boolean(active), treeId: id, updatedAt: fs.serverTimestamp(), updatedByUid: uid, focusPersonId: focus };
+      b.set(d(...shareConfigPath(id)), cfg);
+      await b.commit();
+    },
+    async setFocusPerson({ token, active, uid, focusPersonId }) {
+      const id = treeId();
+      const focus = isWellFormedPersonId(focusPersonId) ? focusPersonId : '';
+      const b = fs.writeBatch(getDb());
+      if (token) {
+        b.update(d('shareLinks', token), { active: Boolean(active), focusPersonId: focus });
+      }
+      const cfg = { token: token || '', active: Boolean(active), treeId: id, updatedAt: fs.serverTimestamp(), updatedByUid: uid, focusPersonId: focus };
+      b.set(d(...shareConfigPath(id)), cfg);
       await b.commit();
     },
     async publishGuestView(fields) {
