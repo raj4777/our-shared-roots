@@ -47,10 +47,62 @@ for (const { latin, mr } of SAMPLE_TRANSLITERATIONS) {
   assert(mr === expectedLex[latin], `${latin} → ${expectedLex[latin]} (got ${mr})`);
 }
 
-assert(transliterateToMr('Gaonkar') === 'गावकर', 'Gaonkar → गावकर');
-assert(transliterateToMr('Hari Gaonkar') === 'हरि गावकर', 'Hari Gaonkar → हरि गावकर');
+assert(transliterateToMr('Gaonkar') === 'गांवकर', 'Gaonkar → गांवकर');
+assert(transliterateToMr('Hari Gaonkar') === 'हरि गांवकर', 'Hari Gaonkar → हरि गांवकर');
 assert(transliterateToMr('Nagpure') === 'नागपुरे', 'Nagpure → नागपुरे');
 assert(transliterateToMr('Nagpur') === 'नागपूर', 'Nagpur → नागपूर');
+
+assert(transliterateToMr('Girdhari', { sex: 'M', field: 'given' }) === 'गिरधारी', 'Girdhari → गिरधारी (inherent schwa, word-final ari → आरी)');
+assert(!transliterateToMr('Girdhari').includes('\u094d'), 'Girdhari has no mid-word virama');
+assert(transliterateToMr('Pagre') === 'पगरे', 'Pagre → पगरे (inherent schwa, not a merged conjunct पग्रे)');
+assert(!transliterateToMr('Pagre').includes('\u094d'), 'Pagre has no virama: letters must not merge');
+assert(transliterateToMr('Bagre') === 'बगरे', 'Bagre → बगरे');
+assert(transliterateToMr('Deshgaonkar') === 'देशगांवकर', 'ao/aon before kar → गांवकर');
+assert(transliterateToMr('Salunkhe') === 'साळुंखे', 'Salunkhe typo fixed → साळुंखे');
+assert(transliterateToMr('Mahajan') === 'महाजन', 'Mahajan long आ is lexicon (cannot be decided from a single a)');
+assert(transliterateToMr('Wagh') === 'वाघ', 'Wagh long आ is lexicon');
+assert(transliterateToMr('Mane') === 'माने', 'Mane long आ is lexicon');
+assert(transliterateToMr('Wadekar') === 'वाडेकर', 'Wadekar long आ is lexicon');
+assert(transliterateToMr('Raut') === 'राऊत', 'Raut औ vs आऊ is lexicon');
+assert(transliterateToMr('Nimbalkar') === 'निंबाळकर', 'Nimbalkar ल vs ळ is lexicon');
+assert(transliterateToMr('Priya', { sex: 'F', field: 'given' }) === 'प्रिया', 'word-initial onset cluster still conjuncts: Priya → प्रिया');
+
+assert(transliterateToMr('Manjusha', { sex: 'F', field: 'given' }) === 'मंजुषा', 'Manjusha → मंजुषा');
+assert(transliterateToMr('Usha', { sex: 'F', field: 'given' }) === 'उषा', 'Usha → उषा');
+assert(transliterateToMr('Santosh', { sex: 'M', field: 'given' }) === 'संतोष', 'Santosh → संतोष');
+assert(transliterateToMr('Subhash', { sex: 'M', field: 'given' }) === 'सुभाष', 'Subhash → सुभाष');
+assert(transliterateToMr('Vishnu', { sex: 'M', field: 'given' }) === 'विष्णू', 'Vishnu → विष्णू');
+assert(transliterateToMr('Meenakshi', { sex: 'F', field: 'given' }) === 'मीनाक्षी', 'Meenakshi → मीनाक्षी');
+assert(transliterateToMr('Ashutosh', { sex: 'M', field: 'given' }) === 'आशुतोष', 'Ashutosh → आशुतोष');
+assert(transliterateToMr('Manisha', { sex: 'F', field: 'given' }) === 'मनीषा', 'Manisha → मनीषा');
+assert(transliterateToMr('Harsha', { sex: 'F', field: 'given' }) === 'हर्षा', 'Harsha → हर्षा');
+assert(transliterateToMr('Shubhangi', { sex: 'F', field: 'given' }) === 'शुभांगी', 'Shubhangi → शुभांगी');
+assert(transliterateToMr('Asha', { sex: 'F', field: 'given' }) === 'आशा', 'Asha stays आशा (श, not ष)');
+assert(transliterateToMr('Ashok', { sex: 'M', field: 'given' }) === 'अशोक', 'Ashok stays अशोक (श, not ष)');
+assert(transliterateToMr('Prakash', { sex: 'M', field: 'given' }) === 'प्रकाश', 'Prakash stays प्रकाश (श, not ष)');
+assert(transliterateToMr('Anusha', { sex: 'F', field: 'given' }) === 'अनुषा', 'rule: -usha ending → ष (Anusha, not in the named lexicon list)');
+assert(transliterateToMr('Ghosh') === 'घोष', 'rule: -osh ending → ष (Ghosh)');
+assert(transliterateToMr('Lakshmi', { sex: 'F', field: 'given' }) === 'लक्ष्मी', 'ksh cluster is already क्ष (ष)');
+
+const manjushaAuto = { given: 'Manjusha', sex: 'F', givenMr: 'मंजुशा', mrAuto: { givenMr: true } };
+applyAutoMarathiNames(manjushaAuto);
+assert(manjushaAuto.givenMr === 'मंजुषा' && manjushaAuto.mrAuto.givenMr, 'existing auto Manjusha is recomputed to मंजुषा');
+const manjushaManual = { given: 'Manjusha', sex: 'F', givenMr: 'मंजुशा' };
+applyAutoMarathiNames(manjushaManual);
+assert(manjushaManual.givenMr === 'मंजुशा' && isManualMrField(manjushaManual, 'givenMr'), 'manual Manjusha spelling is left untouched');
+
+assert(transliterateToMr('Prasad') === 'प्रसाद', 'word-initial onset cluster still conjuncts: Prasad → प्रसाद');
+
+const girdhariAuto = { given: 'Girdhari', surname: 'Patil', sex: 'M', givenMr: 'गिर्धरि', surnameMr: 'पाटील', mrAuto: { givenMr: true, surnameMr: true } };
+applyAutoMarathiNames(girdhariAuto);
+assert(girdhariAuto.givenMr === 'गिरधारी' && girdhariAuto.mrAuto.givenMr, 'existing auto Girdhari is recomputed to गिरधारी');
+const pagreAuto = { surname: 'Pagre', surnameMr: 'पग्रे', mrAuto: { surnameMr: true } };
+applyAutoMarathiNames(pagreAuto);
+assert(pagreAuto.surnameMr === 'पगरे' && pagreAuto.mrAuto.surnameMr, 'existing auto Pagre is recomputed to पगरे (no merged conjunct)');
+const pagreManual = { surname: 'Pagre', surnameMr: 'पग्रे' };
+applyAutoMarathiNames(pagreManual);
+assert(pagreManual.surnameMr === 'पग्रे' && isManualMrField(pagreManual, 'surnameMr'), 'manual Marathi surname is left untouched when rules change');
+
 assert(transliterateToMr('Naresh') === 'नरेश', 'Naresh starts with dental न, not retroflex ण');
 assert(transliterateToMr('Thakur') === 'ठाकुर', 'Thakur uses retroflex ठ');
 assert(transliterateToMr('Ram') === 'राम', 'Ram keeps inherent schwa, no virama');
@@ -60,8 +112,8 @@ assert(transliterateToMr('Sunita', { sex: 'F', field: 'given' }) === 'सुन�
 assert(transliterateToMr('Amit', { sex: 'M', field: 'given' }) === 'अमित', 'male Amit → अमित');
 assert(transliterateToMr('Amita', { sex: 'M', field: 'given' }) === 'अमित', 'male Amita drops the final ा → अमित');
 assert(transliterateToMr('Amita', { sex: '', field: 'given' }) === 'अमिता', 'unknown-sex Amita keeps ा via the female lexicon');
-assert(transliterateToMr('Belma', { sex: 'F', field: 'given' }) === 'बेल्मा', 'unknown female-pattern name with sex F keeps ा: ' + transliterateToMr('Belma', { sex: 'F', field: 'given' }));
-assert(transliterateToMr('Belma', { sex: '', field: 'given' }) === 'बेल्म', 'unknown-sex name not in the female lexicon keeps current behaviour: ' + transliterateToMr('Belma', { sex: '', field: 'given' }));
+assert(transliterateToMr('Belma', { sex: 'F', field: 'given' }) === 'बेलमा', 'unknown female-pattern name with sex F keeps ा (inherent schwa, no mid-word conjunct): ' + transliterateToMr('Belma', { sex: 'F', field: 'given' }));
+assert(transliterateToMr('Belma', { sex: '', field: 'given' }) === 'बेलम', 'unknown-sex name not in the female lexicon drops the final schwa: ' + transliterateToMr('Belma', { sex: '', field: 'given' }));
 assert(transliterateToMr('Rama', { sex: 'F', field: 'given' }) === 'रामा' && transliterateToMr('Rama', { sex: 'M', field: 'given' }) === 'राम', 'Rama is रामा for a woman and राम for a man');
 assert(transliterateToMr('Mehta', { sex: 'F', field: 'surname' }) === 'मेहता', 'surnames are not rewritten by the given-name sex rule');
 

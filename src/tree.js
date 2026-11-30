@@ -3,7 +3,8 @@ window.OSR_APPCHECK = window.OSR_APPCHECK || { siteKey: '', enterprise: false };
 
 import { applyHostingAuthDomain } from './firebase-config.js';
 import { encodeKinshipPattern, formatMarathiKinshipSentence, formatMarathiKinshipLabel, ageRelationFromBirthParts, INSPECTOR_SELF_MR, EXTENDED_RELATIVE_MR } from './kinship-mr.js';
-import { applyAutoMarathiNames, applyAutoMarathiNamesToPeople, applyMrSurnameRules, collectNameSearchTexts, commitMrField, commitMrFieldsFromForm, compactMrAuto, displayNickname, formatDisplayName, formatDisplayNameWithMaiden, mergeMarathiNameFields, transliterateToMr } from './names-mr.js';
+import { applyAutoMarathiNames, applyAutoMarathiNamesToPeople, applyMrSurnameRules, collectNameSearchTexts, commitMrField, commitMrFieldsFromForm, compactMrAuto, MR_NAME_PAIRS, displayNickname, formatDisplayName, formatDisplayNameWithMaiden, mergeMarathiNameFields, transliterateToMr } from './names-mr.js';
+import { fetchGoogleMrSuggestions, googleMrStatusMessage } from './names-mr-google.js';
 import { computeAccessListsFromPermissions, frozenAccessListsFromMainDoc, reconcilePermissionsWithMainDoc, describeAclReport, nextArchiveRevision } from './acl-core.js';
 import { createEditLockManager } from './edit-locks.js';
 import { createShareStore, readShareTokenFromUrl, readShareFocusFromUrl, stripShareTokenFromUrl, guestStateFromDoc, buildGuestDocFields, GUEST_TOKEN_STORAGE_KEY, SHARE_FOCUS_STORAGE_KEY, GUEST_BANNER_TEXT, SUGGESTION_FIELDS, currentValueForField, buildSuggestion, validateSuggestion, isWellFormedToken, isWellFormedPersonId, resolveShareFocusPersonId, applyNamePrefill, suggestionRelationLabel } from './share-core.js';
@@ -1300,6 +1301,7 @@ import { configureSaveCore, LOG_CHECKPOINT_LIMIT, OFFLINE_SAVE_MESSAGE, appendCh
       if (!form) return;
       form.querySelectorAll('input, select, textarea').forEach((el) => { el.disabled = !editable; });
       form.querySelectorAll('[data-mr-suggest]').forEach((el) => { el.disabled = !editable; });
+      form.querySelectorAll('[data-mr-google-btn]').forEach((el) => { el.disabled = !editable; });
       const ok = document.getElementById('btn-qe-ok');
       const invite = document.getElementById('btn-qe-invite');
       if (ok) ok.classList.toggle('hidden', !editable);
@@ -1385,12 +1387,13 @@ import { configureSaveCore, LOG_CHECKPOINT_LIMIT, OFFLINE_SAVE_MESSAGE, appendCh
         if (!p.prefix) delete p.prefix;
         if (!p.suffix) delete p.suffix;
         if (!p.nickname) delete p.nickname;
+        const qeForm = document.getElementById('form-quick-edit');
         commitMrFieldsFromForm(p, {
           givenMr: document.getElementById('qe-given-mr')?.value,
           surnameMr: document.getElementById('qe-surname-mr')?.value,
           nicknameMr: document.getElementById('qe-nickname-mr')?.value,
           altNameMr: document.getElementById('qe-alt-mr')?.value
-        });
+        }, { forceManual: mrManualFlagsFrom(qeForm) });
         p.sex = sex;
         p.livingStatus = livingStatus;
         const birt = qeEnsureEvent(p, 'BIRT');
@@ -6158,6 +6161,14 @@ import { configureSaveCore, LOG_CHECKPOINT_LIMIT, OFFLINE_SAVE_MESSAGE, appendCh
         return;
       }
 
+      function mrGoogleSuggestHtml(mrField, fromName) {
+        return `<div class="mt-1" data-mr-google-wrap data-mr-google="${mrField}" data-mr-from="${fromName}">
+                  <button type="button" class="p-0 bg-transparent border-0 shadow-none font-normal" data-mr-google-btn>Google सुचवा / Correct with Google</button>
+                  <div class="mt-1 text-[11px] text-slate-600 hidden" data-mr-google-status role="status"></div>
+                  <div class="mt-1 flex flex-wrap gap-1" data-mr-google-chips></div>
+                </div>`;
+      }
+
       // -------------------------------------------------------------------
       // VIEW 2: EDIT IDENTITY, PORTRAIT & BIOGRAPHY
       // -------------------------------------------------------------------
@@ -6185,6 +6196,7 @@ import { configureSaveCore, LOG_CHECKPOINT_LIMIT, OFFLINE_SAVE_MESSAGE, appendCh
                     <input name="givenMr" type="text" lang="mr" value="${escapeAttr(person.givenMr || '')}" ${editable ? '' : 'disabled'} class="min-w-0 flex-1 px-2.5 py-1.5 text-xs bg-white border border-stone-300 rounded-lg" />
                     ${editable ? `<button type="button" class="shrink-0 px-2 py-1 text-[10px] font-semibold text-slate-700 bg-white border border-stone-300 rounded-lg" data-mr-suggest="givenMr" data-mr-from="given" title="Fill from the Latin name">Suggest again</button>` : ''}
                   </div>
+                  ${editable ? mrGoogleSuggestHtml('givenMr', 'given') : ''}
                 </div>
                 <div>
                   <label class="block text-[11px] font-medium text-slate-600 mb-1">Marathi surname</label>
@@ -6192,6 +6204,7 @@ import { configureSaveCore, LOG_CHECKPOINT_LIMIT, OFFLINE_SAVE_MESSAGE, appendCh
                     <input name="surnameMr" type="text" lang="mr" value="${escapeAttr(person.surnameMr || '')}" ${editable ? '' : 'disabled'} class="min-w-0 flex-1 px-2.5 py-1.5 text-xs bg-white border border-stone-300 rounded-lg" />
                     ${editable ? `<button type="button" class="shrink-0 px-2 py-1 text-[10px] font-semibold text-slate-700 bg-white border border-stone-300 rounded-lg" data-mr-suggest="surnameMr" data-mr-from="surname" title="Fill from the Latin name">Suggest again</button>` : ''}
                   </div>
+                  ${editable ? mrGoogleSuggestHtml('surnameMr', 'surname') : ''}
                 </div>
               </div>
               <div class="grid grid-cols-2 gap-2">
@@ -6201,6 +6214,7 @@ import { configureSaveCore, LOG_CHECKPOINT_LIMIT, OFFLINE_SAVE_MESSAGE, appendCh
                     <input name="nicknameMr" type="text" lang="mr" value="${escapeAttr(person.nicknameMr || '')}" ${editable ? '' : 'disabled'} class="min-w-0 flex-1 px-2.5 py-1.5 text-xs bg-white border border-stone-300 rounded-lg" />
                     ${editable ? `<button type="button" class="shrink-0 px-2 py-1 text-[10px] font-semibold text-slate-700 bg-white border border-stone-300 rounded-lg" data-mr-suggest="nicknameMr" data-mr-from="nickname" title="Fill from the Latin name">Suggest again</button>` : ''}
                   </div>
+                  ${editable ? mrGoogleSuggestHtml('nicknameMr', 'nickname') : ''}
                 </div>
                 <div>
                   <label class="block text-[11px] font-medium text-slate-600 mb-1">Marathi maiden / birth surname</label>
@@ -6208,6 +6222,7 @@ import { configureSaveCore, LOG_CHECKPOINT_LIMIT, OFFLINE_SAVE_MESSAGE, appendCh
                     <input name="altNameMr" type="text" lang="mr" value="${escapeAttr(person.altNameMr || '')}" ${editable ? '' : 'disabled'} class="min-w-0 flex-1 px-2.5 py-1.5 text-xs bg-white border border-stone-300 rounded-lg" />
                     ${editable ? `<button type="button" class="shrink-0 px-2 py-1 text-[10px] font-semibold text-slate-700 bg-white border border-stone-300 rounded-lg" data-mr-suggest="altNameMr" data-mr-from="altName" title="Fill from the Latin name">Suggest again</button>` : ''}
                   </div>
+                  ${editable ? mrGoogleSuggestHtml('altNameMr', 'altName') : ''}
                 </div>
               </div>
 
@@ -8199,7 +8214,7 @@ import { configureSaveCore, LOG_CHECKPOINT_LIMIT, OFFLINE_SAVE_MESSAGE, appendCh
               surnameMr: fd.get('surnameMr'),
               nicknameMr: fd.get('nicknameMr'),
               altNameMr: fd.get('altNameMr')
-            });
+            }, { forceManual: mrManualFlagsFrom(e.target) });
             p.sex = fd.get('sex') || 'U';
             p.livingStatus = fd.get('livingStatus') || 'living';
             const rawPhoto = (fd.get('photoUrl') || '').trim();
@@ -8490,6 +8505,98 @@ import { configureSaveCore, LOG_CHECKPOINT_LIMIT, OFFLINE_SAVE_MESSAGE, appendCh
       if (pop && !pop.classList.contains('hidden')) { pop.classList.add('hidden'); return; }
       if (uiState.inspectorOpen) closeInspector();
     });
+    function mrManualFlagsFrom(root) {
+      const flags = {};
+      if (!root) return flags;
+      for (const { mr } of MR_NAME_PAIRS) {
+        const el = root.querySelector(`[name="${mr}"]`) || document.getElementById({
+          givenMr: 'qe-given-mr', surnameMr: 'qe-surname-mr', nicknameMr: 'qe-nickname-mr', altNameMr: 'qe-alt-mr'
+        }[mr] || '');
+        if (el && el.dataset && el.dataset.mrManual === '1') flags[mr] = true;
+      }
+      return flags;
+    }
+
+    function mrGoogleTargetInput(wrap) {
+      const form = (wrap && wrap.closest('form')) || document;
+      const toName = wrap.getAttribute('data-mr-google') || '';
+      let dst = form.querySelector(`[name="${toName}"]`);
+      if (!dst) {
+        const idMap = { givenMr: 'qe-given-mr', surnameMr: 'qe-surname-mr', nicknameMr: 'qe-nickname-mr', altNameMr: 'qe-alt-mr' };
+        dst = document.getElementById(idMap[toName] || '');
+      }
+      return dst;
+    }
+
+    function mrGoogleLatinValue(wrap) {
+      const form = (wrap && wrap.closest('form')) || document;
+      const fromName = wrap.getAttribute('data-mr-from') || '';
+      const src = form.querySelector(`[name="${fromName}"]`) || document.getElementById(fromName);
+      return src ? String(src.value || '').trim() : '';
+    }
+
+    function setMrGoogleStatus(wrap, text) {
+      const el = wrap && wrap.querySelector('[data-mr-google-status]');
+      if (!el) return;
+      const msg = String(text || '').trim();
+      el.textContent = msg;
+      el.classList.toggle('hidden', !msg);
+    }
+
+    function renderMrGoogleChips(wrap, suggestions) {
+      const box = wrap && wrap.querySelector('[data-mr-google-chips]');
+      if (!box) return;
+      box.innerHTML = '';
+      for (const s of suggestions || []) {
+        const chip = document.createElement('button');
+        chip.type = 'button';
+        chip.setAttribute('data-mr-google-chip', '');
+        chip.setAttribute('lang', 'mr');
+        chip.className = 'px-2 py-0.5 text-xs rounded-full border border-stone-300 bg-white text-slate-800 hover:bg-parchment-50';
+        chip.textContent = s;
+        box.appendChild(chip);
+      }
+    }
+
+    document.addEventListener('click', async (e) => {
+      const chipBtn = e.target.closest('[data-mr-google-chip]');
+      if (chipBtn) {
+        e.preventDefault();
+        const wrap = chipBtn.closest('[data-mr-google-wrap]');
+        const dst = mrGoogleTargetInput(wrap);
+        if (!dst) return;
+        dst.value = chipBtn.textContent || '';
+        dst.dataset.mrManual = '1';
+        dst.dispatchEvent(new Event('input', { bubbles: true }));
+        setMrGoogleStatus(wrap, 'Selected. This spelling will be kept as a manual edit.');
+        return;
+      }
+      const gbtn = e.target.closest('[data-mr-google-btn]');
+      if (gbtn) {
+        e.preventDefault();
+        if (gbtn.disabled) return;
+        const wrap = gbtn.closest('[data-mr-google-wrap]');
+        if (!wrap) return;
+        const latin = mrGoogleLatinValue(wrap);
+        renderMrGoogleChips(wrap, []);
+        if (!latin) {
+          setMrGoogleStatus(wrap, googleMrStatusMessage('empty'));
+          return;
+        }
+        gbtn.disabled = true;
+        setMrGoogleStatus(wrap, 'Looking up…');
+        const result = await fetchGoogleMrSuggestions(latin);
+        gbtn.disabled = false;
+        if (!result.ok) {
+          setMrGoogleStatus(wrap, googleMrStatusMessage(result.reason));
+          return;
+        }
+        renderMrGoogleChips(wrap, result.suggestions);
+        setMrGoogleStatus(wrap, '');
+        return;
+      }
+    });
+
     document.addEventListener('click', (e) => {
       const btn = e.target.closest('[data-mr-suggest]');
       if (!btn) return;

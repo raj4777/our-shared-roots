@@ -56,16 +56,25 @@ const LEXICON = {
   mukherjee: 'मुखर्जी', banerjee: 'बॅनर्जी', chatterjee: 'चॅटर्जी',
   nath: 'नाथ', prabhu: 'प्रभू', hegde: 'हेगडे', kamath: 'कामथ',
   bhatt: 'भट्ट', joshi: 'जोशी', trivedi: 'त्रिवेदी', dwivedi: 'द्विवेदी',
-  chavan: 'चव्हाण', salunkhe: 'साळुंके', thakur: 'ठाकुर', rane: 'राणे',
+  chavan: 'चव्हाण', salunkhe: 'साळुंखे', thakur: 'ठाकुर', rane: 'राणे',
   khedkar: 'खेडकर', gaikwad: 'गायकवाड', palande: 'पलांडे',
-  nagpure: 'नागपुरे', nagpur: 'नागपूर', gaonkar: 'गावकर',
+  nagpure: 'नागपुरे', nagpur: 'नागपूर', gaonkar: 'गांवकर',
   amita: 'अमिता', sunita: 'सुनीता', geeta: 'गीता', gita: 'गीता',
   geetha: 'गीता', rita: 'रीता', reeta: 'रीता', seeta: 'सीता',
   meena: 'मीना', veena: 'वीना', seema: 'सीमा', namita: 'नमिता',
   vanita: 'वनिता', lalita: 'ललिता', kalpana: 'कल्पना', smita: 'स्मिता',
   mamta: 'ममता', mamata: 'ममता', pushpa: 'पुष्पा', shobha: 'शोभा',
-  kamala: 'कमला', uma: 'उमा'
+  kamala: 'कमला', uma: 'उमा',
+  mahajan: 'महाजन', wagh: 'वाघ', mane: 'माने',
+  wadekar: 'वाडेकर', raut: 'राऊत', nimbalkar: 'निंबाळकर',
+  kartik: 'कार्तिक', karthik: 'कार्तिक',
+  manjusha: 'मंजुषा', santosh: 'संतोष', subhash: 'सुभाष',
+  vishnu: 'विष्णू', meenakshi: 'मीनाक्षी', minakshi: 'मीनाक्षी',
+  ashutosh: 'आशुतोष', manisha: 'मनीषा', harsha: 'हर्षा',
+  shubhangi: 'शुभांगी', ashok: 'अशोक'
 };
+
+
 
 /** Given names (lowercase) treated as female when sex is unknown. */
 const FEMALE_GIVEN = new Set([
@@ -76,7 +85,8 @@ const FEMALE_GIVEN = new Set([
   'radha', 'radhika', 'shreya', 'isha', 'ishaa', 'ananya', 'neha',
   'swati', 'aditi', 'tanvi', 'shruti', 'aarti', 'arti',
   'meena', 'veena', 'seema', 'namita', 'vanita', 'lalita', 'kalpana',
-  'smita', 'mamta', 'mamata', 'pushpa', 'shobha', 'kamala', 'uma'
+  'smita', 'mamta', 'mamata', 'pushpa', 'shobha', 'kamala', 'uma',
+  'manjusha', 'manisha', 'harsha', 'shubhangi', 'meenakshi', 'minakshi'
 ]);
 
 function sexLetter(sex) {
@@ -140,6 +150,7 @@ const MATRA = {
 };
 
 // Longer keys first when matching.
+// ksh is already ष: क्ष is क् + ष. Bare sh stays श.
 const CONS = [
   ['ksh', 'क्ष'], ['dny', 'ज्ञ'], ['jny', 'ज्ञ'], ['gny', 'ज्ञ'],
   ['gy', 'ज्ञ'], ['jn', 'ज्ञ'], ['shr', 'श्र'], ['tr', 'त्र'],
@@ -193,11 +204,25 @@ function normalizeKey(word) {
     .replace(/[’']/g, '');
 }
 
+// Optional private-only additions (family spellings). The generic file
+// never ships those entries; registerPrivateNameLexicon is a no-op until called.
+let privateNameLexicon = Object.create(null);
+
+export function registerPrivateNameLexicon(map) {
+  privateNameLexicon = Object.create(null);
+  const src = map || {};
+  for (const [k, v] of Object.entries(src)) {
+    const key = normalizeKey(k);
+    const val = String(v || '').trim();
+    if (key && val) privateNameLexicon[key] = val;
+  }
+}
+
 function lookupLexicon(word) {
   const k = normalizeKey(word);
   if (!k) return '';
+  if (privateNameLexicon[k]) return privateNameLexicon[k];
   if (LEXICON[k]) return LEXICON[k];
-  // If the user typed an ending particle, try the whole word only.
   return '';
 }
 
@@ -246,10 +271,13 @@ function engineWord(rawWord) {
   let core = s;
   if (lower.endsWith('gaonkar') && lower.length >= 7) {
     core = s.slice(0, s.length - 7);
-    suffixMr = 'गावकर';
+    suffixMr = 'गांवकर';
+  } else if (lower.endsWith('aonkar') && lower.length >= 6) {
+    core = s.slice(0, s.length - 6);
+    suffixMr = 'गांवकर';
   } else if (lower.endsWith('gaon') && lower.length > 4) {
     core = s.slice(0, s.length - 4);
-    suffixMr = 'गाव';
+    suffixMr = 'गांव';
   } else if (lower.endsWith('pure') && lower.length > 4) {
     core = s.slice(0, s.length - 4);
     suffixMr = 'पुरे';
@@ -264,9 +292,35 @@ function engineWord(rawWord) {
     suffixMr = 'कर';
   }
 
+  // Word-final "ari" in everyday name spellings is आरी (Girdhari → …धारी).
+  if (/ari$/i.test(core) && !/aari$/i.test(core) && core.length > 3) {
+    core = core.slice(0, core.length - 3);
+    suffixMr = 'ारी' + suffixMr;
+  }
+
+  // ष that can be decided from the Latin ending: -usha and -osh.
+  // (ksh already maps to क्ष above. Other ष names stay lexicon:
+  // Subhash, Manisha, Harsha, Vishnu, … — a bare "sh" is still श,
+  // which is why Asha / Ashok / Prakash must not use a global sh→ष rule.)
+  if (/usha$/i.test(core)) {
+    const stem = core.slice(0, core.length - 4);
+    if (!stem) suffixMr = 'उषा' + suffixMr;
+    else suffixMr = 'ुषा' + suffixMr;
+    core = stem;
+  } else if (/osh$/i.test(core)) {
+    const stem = core.slice(0, core.length - 3);
+    if (!stem) suffixMr = 'ओष' + suffixMr;
+    else suffixMr = 'ोष' + suffixMr;
+    core = stem;
+  }
+
   const out = [];
   let i = 0;
   let pendingCons = null; // last consonant waiting for a vowel or cluster virama
+  // True onset clusters (pr, tr, …) may form a conjunct. After a vowel,
+  // a following consonant usually carries an inherent अ — do not insert a
+  // halant or the letters visually merge (e.g. a name like Pagre is पगरे, not पग्रे).
+  let atOnset = true;
 
   function flushCons(vowelKey) {
     if (!pendingCons) {
@@ -302,8 +356,12 @@ function engineWord(rawWord) {
     // (e.g. 'ch' should win over 'c'). matchCons already prefers longer cons.
     // If both could match at a letter like 'a', vowel wins when pending or start.
     if (v && (!c || v.tok.length >= (c.tok ? c.tok.length : 0) && 'aeiou'.includes(coreStr[i].toLowerCase()))) {
-      // special: 'n' + cons → anusvara handled in cons branch
-      flushCons(v.key);
+      // Word-final short "i" in names is almost always ी (Girdhari → …री).
+      let key = v.key;
+      const isLast = (i + v.tok.length) >= coreStr.length;
+      if (isLast && key === 'i') key = 'ii';
+      flushCons(key);
+      atOnset = false;
       i += v.tok.length;
       continue;
     }
@@ -321,9 +379,14 @@ function engineWord(rawWord) {
         }
       }
       if (pendingCons) {
-        // conjunct: previous cons + virama + this cons
-        out.push(pendingCons);
-        out.push(VIRAMA);
+        if (atOnset) {
+          // Word-initial cluster: प्र, त्र, क्र, …
+          out.push(pendingCons);
+          out.push(VIRAMA);
+        } else {
+          // Inherent schwa: keep the अ, do not merge with a halant.
+          flushCons(null);
+        }
       }
       pendingCons = c.glyph;
       i += c.tok.length;
@@ -627,10 +690,17 @@ export const SAMPLE_FINAL_A = [
  * from the current Latin spelling; a manual value is left alone unless
  * the user typed a new one. An empty field is fillable and is auto-filled.
  */
-export function commitMrFieldsFromForm(person, values = {}) {
+export function commitMrFieldsFromForm(person, values = {}, opts = {}) {
   if (!person) return;
+  const forceManual = (opts && opts.forceManual) || {};
   for (const { latin, mr } of MR_NAME_PAIRS) {
     const typed = String(values[mr] ?? '').trim();
+    // A Google (or other) pick is always manual, even if it matches the engine.
+    if (forceManual[mr] && typed) {
+      person[mr] = typed;
+      setMrAutoFlag(person, mr, false);
+      continue;
+    }
     const wasManual = isManualMrField(person, mr);
     const oldMr = String(person[mr] || '').trim();
     if (wasManual && typed && typed === oldMr) continue;
