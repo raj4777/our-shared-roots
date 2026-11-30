@@ -1,3 +1,4 @@
+import { applyAutoMarathiNames, applyMrSurnameRules, collectNameSearchTexts, compactMrAuto, MR_NAME_PAIRS } from './names-mr.js';
 // Share links, the guest (link-visitor) view, and suggested changes.
 // Pure logic plus a small Firestore store; both pages pass in the Firestore
 // functions they already import, so this file never loads Firebase itself.
@@ -110,7 +111,10 @@ export function filterPeopleForShare(persons, query) {
   const rows = list.map(p => ({ id: p.id, label: personShareLabel(p), person: p }));
   rows.sort((a, b) => a.label.localeCompare(b.label, undefined, { sensitivity: 'base' }));
   if (!q) return rows;
-  return rows.filter(r => r.label.toLowerCase().includes(q) || r.id.toLowerCase().includes(q));
+  return rows.filter(r => {
+    if (r.label.toLowerCase().includes(q) || r.id.toLowerCase().includes(q)) return true;
+    return collectNameSearchTexts(r.person).some(text => String(text).toLowerCase().includes(q));
+  });
 }
 
 export function resolveShareFocusPersonId(persons, requestedId, fallbackId) {
@@ -123,7 +127,7 @@ export function resolveShareFocusPersonId(persons, requestedId, fallbackId) {
 // ---------------------------------------------------------------- redaction
 // Allow-list: anything not named here is dropped, so a new private field added
 // later stays out of the guest view by default.
-const NAME_FIELDS = ['id', 'given', 'surname', 'nickname', 'altName', 'prefix', 'suffix', 'sex', 'livingStatus'];
+const NAME_FIELDS = ['id', 'given', 'surname', 'nickname', 'altName', 'prefix', 'suffix', 'sex', 'livingStatus', 'givenMr', 'surnameMr', 'altNameMr', 'nicknameMr'];
 const DECEASED_EVENT_TYPES = new Set(['BIRT', 'DEAT', 'BURI', 'CREM', 'BAPM', 'CHR', 'MARR', 'RESI', 'OCCU', 'EDUC', 'IMMI', 'EMIG']);
 
 export function isDeceasedForGuest(person) {
@@ -136,6 +140,11 @@ function str(v, max = 500) { return typeof v === 'string' ? v.slice(0, max) : ''
 export function redactPersonForGuest(p) {
   const out = {};
   NAME_FIELDS.forEach(k => { if (p[k] != null && p[k] !== '') out[k] = typeof p[k] === 'string' ? str(p[k], 200) : p[k]; });
+  if (p.mrAuto && typeof p.mrAuto === 'object') {
+    const auto = {};
+    MR_NAME_PAIRS.forEach(({ mr }) => { if (p.mrAuto[mr]) auto[mr] = true; });
+    if (Object.keys(auto).length) out.mrAuto = auto;
+  }
   out.id = p.id;
   out.emails = [];
   out.media = [];
@@ -345,12 +354,15 @@ function personFromProposed(id, proposed, idFactory) {
   const ev = [];
   if (p.birthDate || p.birthPlace) ev.push({ id: idFactory ? idFactory('evt') : ('evt_' + id + '_b'), type: 'BIRT', date: p.birthDate, place: p.birthPlace });
   if (p.deathDate || p.deathPlace) ev.push({ id: idFactory ? idFactory('evt') : ('evt_' + id + '_d'), type: 'DEAT', date: p.deathDate, place: p.deathPlace });
-  return {
+  const person = {
     id,
     prefix: p.prefix, given: p.given, surname: p.surname, suffix: p.suffix, nickname: p.nickname,
     sex: p.sex, livingStatus: p.livingStatus,
     emails: [], photoUrl: '', media: [], bio: '', events: ev, assertions: [], customTags: []
   };
+  applyAutoMarathiNames(person);
+  compactMrAuto(person);
+  return person;
 }
 
 export function applyCreateRelativeToState(state, s, { idFactory } = {}) {
@@ -363,6 +375,24 @@ export function applyCreateRelativeToState(state, s, { idFactory } = {}) {
   const makeId = idFactory || ((prefix) => prefix + '_' + Date.now().toString(36));
   const newId = makeId('p');
   state.persons[newId] = personFromProposed(newId, names, makeId);
+  const created = state.persons[newId];
+  let sourceForSurname = null;
+  if (relation === 'spouse') {
+    sourceForSurname = anchor;
+  } else if (relation === 'child') {
+    const families = state.families || {};
+    const persons = state.persons || {};
+    const fam = Object.values(families).find((f) => f && (f.partner1Id === anchor.id || f.partner2Id === anchor.id));
+    const p1 = fam && fam.partner1Id ? persons[fam.partner1Id] : null;
+    const p2 = fam && fam.partner2Id ? persons[fam.partner2Id] : null;
+    sourceForSurname = (p1 && p1.sex === 'M') ? p1 : (p2 && p2.sex === 'M') ? p2 : anchor;
+  } else if (relation === 'parent' || relation === 'sibling') {
+    sourceForSurname = anchor;
+  }
+  if (sourceForSurname) {
+    applyMrSurnameRules(created, { surname: created.surname, altName: created.altName }, { sourcePerson: sourceForSurname });
+  }
+  compactMrAuto(created);
   if (relation === 'parent') {
     let parentFam = Object.values(state.families).find(f => (f.children || []).some(c => c.personId === s.personId));
     if (parentFam && (!parentFam.partner1Id || !parentFam.partner2Id)) {
@@ -544,7 +574,10 @@ export function applySuggestionToState(state, s, { idFactory } = {}) {
   const v = s.newValue;
   switch (s.field) {
     case 'given': case 'surname': case 'nickname': case 'altName':
-      person[s.field] = v; break;
+      person[s.field] = v;
+      applyAutoMarathiNames(person);
+      compactMrAuto(person);
+      break;
     case 'birthDate': ensureEvent(person, 'BIRT', idFactory).date = v; break;
     case 'birthPlace': ensureEvent(person, 'BIRT', idFactory).place = v; break;
     case 'deathDate': ensureEvent(person, 'DEAT', idFactory).date = v; break;

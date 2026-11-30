@@ -534,24 +534,36 @@ const marathiUi = await page.evaluate((demo) => {
     sisAbt: pick('p_ego', 'p_sis_abt'),
     second: pick('p_ego', 'p_second'),
     third: pick('p_ego', 'p_third'),
-    names: { mame: name('p_mame'), ego: name('p_ego'), bannerExpect: `${name('p_mame')} हा ${name('p_ego')} चा मामे भाऊ आहे` }
+    names: {
+      mame: name('p_mame'),
+      ego: name('p_ego'),
+      mavas: name('p_mavas_f'),
+      ajoba: name('p_gfp'),
+      bro: name('p_bro'),
+      sis: name('p_sis'),
+      sisNoDate: name('p_sis_nodate'),
+      sisAbt: name('p_sis_abt'),
+      second: name('p_second'),
+      third: name('p_third')
+    }
   };
 }, demo);
 
 assert(marathiUi.lang === 'mr' && marathiUi.langAttr === 'mr', 'UI language is Marathi');
-assert(marathiUi.mame.of === 'Yves Dale हा Sam Brook चा मामे भाऊ आहे', 'Marathi banner sentence for मामे भाऊ: ' + marathiUi.mame.of);
-assert(marathiUi.banner === 'Yves Dale हा Sam Brook चा मामे भाऊ आहे', 'painted banner uses the Marathi sentence: ' + marathiUi.banner);
+const n = marathiUi.names || {};
+assert(marathiUi.mame.of === `${n.mame} हा ${n.ego} चा मामे भाऊ आहे`, 'Marathi banner sentence for मामे भाऊ: ' + marathiUi.mame.of);
+assert(marathiUi.banner === `${n.mame} हा ${n.ego} चा मामे भाऊ आहे`, 'painted banner uses the Marathi sentence: ' + marathiUi.banner);
 assert(marathiUi.inspector === 'तुमचा मामे भाऊ' || marathiUi.inspector.includes('मामे भाऊ'), 'inspector short label is तुमचा मामे भाऊ: ' + marathiUi.inspector);
 assert(marathiUi.self === 'ही तुम्ही आहात', 'inspector self label is Marathi: ' + marathiUi.self);
-assert(marathiUi.mavas.of === 'Bella Shaw ही Sam Brook ची मावस बहीण आहे', 'मावस बहीण sentence: ' + marathiUi.mavas.of);
-assert(marathiUi.ajoba.of === 'Owen Brook हा Sam Brook चे आजोबा आहे', 'आजोबा uses चे: ' + marathiUi.ajoba.of);
-assert(marathiUi.bro.of === 'Peter Brook हा Sam Brook चा मोठा भाऊ आहे', 'older brother with dates gets मोठा: ' + marathiUi.bro.of);
-assert(marathiUi.sis.of === 'Quinn Brook ही Sam Brook ची लहान बहीण आहे', 'younger sister with dates gets लहान: ' + marathiUi.sis.of);
-assert(marathiUi.sisNoDate.of === 'Ruth Brook ही Sam Brook ची बहीण आहे', 'sister with no birth date has no age prefix: ' + marathiUi.sisNoDate.of);
-assert(marathiUi.sisAbt.of === 'Sybil Brook ही Sam Brook ची बहीण आहे', 'sister with ABT date has no age prefix: ' + marathiUi.sisAbt.of);
+assert(marathiUi.mavas.of === `${n.mavas} ही ${n.ego} ची मावस बहीण आहे`, 'मावस बहीण sentence: ' + marathiUi.mavas.of);
+assert(marathiUi.ajoba.of === `${n.ajoba} हा ${n.ego} चे आजोबा आहे`, 'आजोबा uses चे: ' + marathiUi.ajoba.of);
+assert(marathiUi.bro.of === `${n.bro} हा ${n.ego} चा मोठा भाऊ आहे`, 'older brother with dates gets मोठा: ' + marathiUi.bro.of);
+assert(marathiUi.sis.of === `${n.sis} ही ${n.ego} ची लहान बहीण आहे`, 'younger sister with dates gets लहान: ' + marathiUi.sis.of);
+assert(marathiUi.sisNoDate.of === `${n.sisNoDate} ही ${n.ego} ची बहीण आहे`, 'sister with no birth date has no age prefix: ' + marathiUi.sisNoDate.of);
+assert(marathiUi.sisAbt.of === `${n.sisAbt} ही ${n.ego} ची बहीण आहे`, 'sister with ABT date has no age prefix: ' + marathiUi.sisAbt.of);
 assert(marathiUi.second.of.includes(' आहे') && !marathiUi.second.of.includes('undefined') && marathiUi.second.of.trim(), '2nd cousin fallback sentence is non-blank Marathi: ' + marathiUi.second.of);
-assert(marathiUi.second.of === 'Leo Brook हा Sam Brook च्या वडिलांच्या चुलत बहिणीचा मुलगा आहे', '2nd cousin banner uses parent + father’s चुलत बहीण + son: ' + marathiUi.second.of);
-assert(marathiUi.third.of === 'Vera Brook ही Sam Brook च्या आजोबांच्या आत्ये बहिणीची नात आहे', '3rd cousin banner uses grandfather + आत्ये बहीण + नात: ' + marathiUi.third.of);
+assert(marathiUi.second.of === `${n.second} हा ${n.ego} च्या वडिलांच्या चुलत बहिणीचा मुलगा आहे`, '2nd cousin banner uses parent + father’s चुलत बहीण + son: ' + marathiUi.second.of);
+assert(marathiUi.third.of === `${n.third} ही ${n.ego} च्या आजोबांच्या आत्ये बहिणीची नात आहे`, '3rd cousin banner uses grandfather + आत्ये बहीण + नात: ' + marathiUi.third.of);
 assert(marathiUi.third.label === 'तुमच्या आजोबांच्या आत्ये बहिणीची नात', '3rd cousin inspector uses तुमच्या before the chain: ' + marathiUi.third.label);
 assert(marathiUi.third.title === '3rd Cousin', 'English 3rd Cousin title is unchanged in Marathi UI');
 assert(marathiUi.mame.title === '1st Cousin', 'English title on the kinship result is unchanged even in Marathi UI');

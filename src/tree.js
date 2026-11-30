@@ -3,6 +3,7 @@ window.OSR_APPCHECK = window.OSR_APPCHECK || { siteKey: '', enterprise: false };
 
 import { applyHostingAuthDomain } from './firebase-config.js';
 import { encodeKinshipPattern, formatMarathiKinshipSentence, formatMarathiKinshipLabel, ageRelationFromBirthParts, INSPECTOR_SELF_MR, EXTENDED_RELATIVE_MR } from './kinship-mr.js';
+import { applyAutoMarathiNames, applyAutoMarathiNamesToPeople, applyMrSurnameRules, collectNameSearchTexts, commitMrField, commitMrFieldsFromForm, compactMrAuto, displayNickname, formatDisplayName, formatDisplayNameWithMaiden, mergeMarathiNameFields, transliterateToMr } from './names-mr.js';
 import { computeAccessListsFromPermissions, frozenAccessListsFromMainDoc, reconcilePermissionsWithMainDoc, describeAclReport, nextArchiveRevision } from './acl-core.js';
 import { createEditLockManager } from './edit-locks.js';
 import { createShareStore, readShareTokenFromUrl, readShareFocusFromUrl, stripShareTokenFromUrl, guestStateFromDoc, buildGuestDocFields, GUEST_TOKEN_STORAGE_KEY, SHARE_FOCUS_STORAGE_KEY, GUEST_BANNER_TEXT, SUGGESTION_FIELDS, currentValueForField, buildSuggestion, validateSuggestion, isWellFormedToken, isWellFormedPersonId, resolveShareFocusPersonId, applyNamePrefill, suggestionRelationLabel } from './share-core.js';
@@ -1268,6 +1269,14 @@ import { configureSaveCore, LOG_CHECKPOINT_LIMIT, OFFLINE_SAVE_MESSAGE, appendCh
       document.getElementById('qe-surname').value = person.surname || '';
       document.getElementById('qe-alt').value = person.altName || '';
       document.getElementById('qe-nickname').value = person.nickname || '';
+      const qeGivenMr = document.getElementById('qe-given-mr');
+      const qeSurnameMr = document.getElementById('qe-surname-mr');
+      const qeNickMr = document.getElementById('qe-nickname-mr');
+      const qeAltMr = document.getElementById('qe-alt-mr');
+      if (qeGivenMr) qeGivenMr.value = person.givenMr || '';
+      if (qeSurnameMr) qeSurnameMr.value = person.surnameMr || '';
+      if (qeNickMr) qeNickMr.value = person.nicknameMr || '';
+      if (qeAltMr) qeAltMr.value = person.altNameMr || '';
       qeFillAffixSelect(document.getElementById('qe-prefix'), QE_PREFIX_OPTIONS, person.prefix || '');
       qeFillAffixSelect(document.getElementById('qe-suffix'), QE_SUFFIX_OPTIONS, person.suffix || '');
       document.getElementById('qe-birth-date').innerHTML = qeDateControlsHtml('birth', birt.date || '');
@@ -1290,6 +1299,7 @@ import { configureSaveCore, LOG_CHECKPOINT_LIMIT, OFFLINE_SAVE_MESSAGE, appendCh
       const form = document.getElementById('form-quick-edit');
       if (!form) return;
       form.querySelectorAll('input, select, textarea').forEach((el) => { el.disabled = !editable; });
+      form.querySelectorAll('[data-mr-suggest]').forEach((el) => { el.disabled = !editable; });
       const ok = document.getElementById('btn-qe-ok');
       const invite = document.getElementById('btn-qe-invite');
       if (ok) ok.classList.toggle('hidden', !editable);
@@ -1375,6 +1385,12 @@ import { configureSaveCore, LOG_CHECKPOINT_LIMIT, OFFLINE_SAVE_MESSAGE, appendCh
         if (!p.prefix) delete p.prefix;
         if (!p.suffix) delete p.suffix;
         if (!p.nickname) delete p.nickname;
+        commitMrFieldsFromForm(p, {
+          givenMr: document.getElementById('qe-given-mr')?.value,
+          surnameMr: document.getElementById('qe-surname-mr')?.value,
+          nicknameMr: document.getElementById('qe-nickname-mr')?.value,
+          altNameMr: document.getElementById('qe-alt-mr')?.value
+        });
         p.sex = sex;
         p.livingStatus = livingStatus;
         const birt = qeEnsureEvent(p, 'BIRT');
@@ -1737,6 +1753,8 @@ import { configureSaveCore, LOG_CHECKPOINT_LIMIT, OFFLINE_SAVE_MESSAGE, appendCh
         if (!Array.isArray(p.assertions)) p.assertions = [];
         if (!Array.isArray(p.customTags)) p.customTags = [];
         if (!Array.isArray(p.media)) p.media = [];
+        applyAutoMarathiNames(p);
+        compactMrAuto(p);
       });
       Object.values(s.families).forEach(f => {
         if (f && !Array.isArray(f.children)) f.children = [];
@@ -1923,7 +1941,7 @@ import { configureSaveCore, LOG_CHECKPOINT_LIMIT, OFFLINE_SAVE_MESSAGE, appendCh
         .toLowerCase()
         .normalize('NFD')
         .replace(/[\u0300-\u036f]/g, '')
-        .replace(/[^a-z0-9\s]/g, ' ')
+        .replace(/[^\p{L}\p{N}\s]/gu, ' ')
         .replace(/\s+/g, ' ')
         .trim();
     }
@@ -1934,7 +1952,7 @@ import { configureSaveCore, LOG_CHECKPOINT_LIMIT, OFFLINE_SAVE_MESSAGE, appendCh
     }
 
     function personNameKey(person) {
-      return normalizePersonName(`${person.given || ''} ${person.surname || ''} ${person.altName || ''}`);
+      return normalizePersonName(collectNameSearchTexts(person).join(' '));
     }
 
     function parentIdsOf(personId, families) {
@@ -2044,6 +2062,13 @@ import { configureSaveCore, LOG_CHECKPOINT_LIMIT, OFFLINE_SAVE_MESSAGE, appendCh
       };
       const scalarFields = ['given', 'surname', 'altName', 'nickname', 'prefix', 'suffix', 'sex', 'livingStatus', 'bio', 'photoUrl', 'village'];
       scalarFields.forEach(field => { primary[field] = pick(field, primary[field], secondary[field]); });
+      mergeMarathiNameFields(primary, secondary, {
+        givenMr: choices.givenMr,
+        surnameMr: choices.surnameMr,
+        altNameMr: choices.altNameMr,
+        nicknameMr: choices.nicknameMr
+      });
+      compactMrAuto(primary);
       const emails = [...new Set([...(primary.emails || []), ...(secondary.emails || [])]
         .map(e => String(e || '').trim().toLowerCase()).filter(Boolean))];
       primary.emails = emails;
@@ -2144,6 +2169,10 @@ import { configureSaveCore, LOG_CHECKPOINT_LIMIT, OFFLINE_SAVE_MESSAGE, appendCh
         surname: person.surname || '',
         altName: person.altName || '',
         nickname: person.nickname || '',
+        givenMr: person.givenMr || '',
+        surnameMr: person.surnameMr || '',
+        altNameMr: person.altNameMr || '',
+        nicknameMr: person.nicknameMr || '',
         sex: person.sex || '',
         livingStatus: person.livingStatus || '',
         village: person.village || '',
@@ -2164,6 +2193,10 @@ import { configureSaveCore, LOG_CHECKPOINT_LIMIT, OFFLINE_SAVE_MESSAGE, appendCh
       ['surname', 'Surname'],
       ['altName', 'Also known as'],
       ['nickname', 'Nickname'],
+      ['givenMr', 'Marathi given name'],
+      ['surnameMr', 'Marathi surname'],
+      ['altNameMr', 'Marathi maiden / birth surname'],
+      ['nicknameMr', 'Marathi nickname'],
       ['sex', 'Sex'],
       ['livingStatus', 'Living status'],
       ['birth', 'Birth'],
@@ -3813,7 +3846,7 @@ import { configureSaveCore, LOG_CHECKPOINT_LIMIT, OFFLINE_SAVE_MESSAGE, appendCh
     function paintInspectorNickname(person) {
       const el = document.getElementById('inspector-person-nickname');
       if (!el) return;
-      const nick = person && String(person.nickname || '').trim();
+      const nick = person ? displayNickname(person, getUiLanguage()) : '';
       if (nick) {
         el.textContent = '"' + nick + '"';
         el.classList.remove('hidden');
@@ -3824,22 +3857,11 @@ import { configureSaveCore, LOG_CHECKPOINT_LIMIT, OFFLINE_SAVE_MESSAGE, appendCh
     }
 
     function getDisplayName(person) {
-      if (!person) return 'Unknown';
-      const full = `${person.given || ''} ${person.surname || ''}`.trim();
-      return full || 'Unnamed Individual';
+      return formatDisplayName(person, getUiLanguage());
     }
 
     function getDisplayNameWithMaiden(person) {
-      const base = getDisplayName(person);
-      if (!person) return base;
-      if (person.altName) {
-        const altClean = person.altName.trim();
-        if (altClean.toLowerCase().startsWith('born ')) {
-          return `${base} (${altClean})`;
-        }
-        return `${base} (born ${altClean})`;
-      }
-      return base;
+      return formatDisplayNameWithMaiden(person, getUiLanguage());
     }
 
     function getVitalSummary(person) {
@@ -5332,7 +5354,7 @@ import { configureSaveCore, LOG_CHECKPOINT_LIMIT, OFFLINE_SAVE_MESSAGE, appendCh
         const isKin = activePersonIds.has(id);
         const displayName = getDisplayName(p);
         const lifespanStr = getCardLifespanLabel(p);
-        const nickStr = String(p.nickname || '').trim();
+        const nickStr = displayNickname(p, getUiLanguage());
         const nickLabel = nickStr ? '"' + nickStr + '"' : '';
         const deceasedLabel = getDeceasedLabel(p);
         const cardAria = [displayName, nickLabel, lifespanStr, deceasedLabel].filter(Boolean).join(', ');
@@ -6155,6 +6177,40 @@ import { configureSaveCore, LOG_CHECKPOINT_LIMIT, OFFLINE_SAVE_MESSAGE, appendCh
                 </div>
               </div>
 
+              <div class="text-[11px] font-bold uppercase tracking-wider text-slate-600">Marathi names</div>
+              <div class="grid grid-cols-2 gap-2">
+                <div>
+                  <label class="block text-[11px] font-medium text-slate-600 mb-1">Marathi given name</label>
+                  <div class="flex gap-1">
+                    <input name="givenMr" type="text" lang="mr" value="${escapeAttr(person.givenMr || '')}" ${editable ? '' : 'disabled'} class="min-w-0 flex-1 px-2.5 py-1.5 text-xs bg-white border border-stone-300 rounded-lg" />
+                    ${editable ? `<button type="button" class="shrink-0 px-2 py-1 text-[10px] font-semibold text-slate-700 bg-white border border-stone-300 rounded-lg" data-mr-suggest="givenMr" data-mr-from="given" title="Fill from the Latin name">Suggest again</button>` : ''}
+                  </div>
+                </div>
+                <div>
+                  <label class="block text-[11px] font-medium text-slate-600 mb-1">Marathi surname</label>
+                  <div class="flex gap-1">
+                    <input name="surnameMr" type="text" lang="mr" value="${escapeAttr(person.surnameMr || '')}" ${editable ? '' : 'disabled'} class="min-w-0 flex-1 px-2.5 py-1.5 text-xs bg-white border border-stone-300 rounded-lg" />
+                    ${editable ? `<button type="button" class="shrink-0 px-2 py-1 text-[10px] font-semibold text-slate-700 bg-white border border-stone-300 rounded-lg" data-mr-suggest="surnameMr" data-mr-from="surname" title="Fill from the Latin name">Suggest again</button>` : ''}
+                  </div>
+                </div>
+              </div>
+              <div class="grid grid-cols-2 gap-2">
+                <div>
+                  <label class="block text-[11px] font-medium text-slate-600 mb-1">Marathi nickname</label>
+                  <div class="flex gap-1">
+                    <input name="nicknameMr" type="text" lang="mr" value="${escapeAttr(person.nicknameMr || '')}" ${editable ? '' : 'disabled'} class="min-w-0 flex-1 px-2.5 py-1.5 text-xs bg-white border border-stone-300 rounded-lg" />
+                    ${editable ? `<button type="button" class="shrink-0 px-2 py-1 text-[10px] font-semibold text-slate-700 bg-white border border-stone-300 rounded-lg" data-mr-suggest="nicknameMr" data-mr-from="nickname" title="Fill from the Latin name">Suggest again</button>` : ''}
+                  </div>
+                </div>
+                <div>
+                  <label class="block text-[11px] font-medium text-slate-600 mb-1">Marathi maiden / birth surname</label>
+                  <div class="flex gap-1">
+                    <input name="altNameMr" type="text" lang="mr" value="${escapeAttr(person.altNameMr || '')}" ${editable ? '' : 'disabled'} class="min-w-0 flex-1 px-2.5 py-1.5 text-xs bg-white border border-stone-300 rounded-lg" />
+                    ${editable ? `<button type="button" class="shrink-0 px-2 py-1 text-[10px] font-semibold text-slate-700 bg-white border border-stone-300 rounded-lg" data-mr-suggest="altNameMr" data-mr-from="altName" title="Fill from the Latin name">Suggest again</button>` : ''}
+                  </div>
+                </div>
+              </div>
+
               <div>
                 <label class="block text-[11px] font-medium text-slate-600 mb-1">Nickname</label>
                 <input name="nickname" type="text" value="${escapeAttr(person.nickname || '')}" ${editable ? '' : 'disabled'} class="w-full px-2.5 py-1.5 text-xs bg-white border border-stone-300 rounded-lg" />
@@ -6302,6 +6358,18 @@ import { configureSaveCore, LOG_CHECKPOINT_LIMIT, OFFLINE_SAVE_MESSAGE, appendCh
       } else if (!currentSurname) {
         out.surname = anchorSurname;
       }
+      const scratch = {
+        sex: person && person.sex,
+        surname: person && person.surname,
+        altName: person && person.altName,
+        surnameMr: person && person.surnameMr,
+        altNameMr: person && person.altNameMr,
+        mrAuto: { ...((person && person.mrAuto) || {}) }
+      };
+      applyMrSurnameRules(scratch, out, { sourcePerson: anchor });
+      out.surnameMr = scratch.surnameMr || '';
+      out.altNameMr = scratch.altNameMr || '';
+      if (scratch.mrAuto) out.mrAuto = scratch.mrAuto;
       return out;
     }
 
@@ -6376,6 +6444,9 @@ import { configureSaveCore, LOG_CHECKPOINT_LIMIT, OFFLINE_SAVE_MESSAGE, appendCh
             given: 'Partner',
             surname: spouseNames.surname,
             altName: spouseNames.altName,
+            surnameMr: spouseNames.surnameMr || '',
+            altNameMr: spouseNames.altNameMr || '',
+            mrAuto: spouseNames.mrAuto || undefined,
             sex: spouseSex,
             livingStatus: anchor.livingStatus || 'living',
             emails: [],
@@ -6477,6 +6548,21 @@ import { configureSaveCore, LOG_CHECKPOINT_LIMIT, OFFLINE_SAVE_MESSAGE, appendCh
           parentFam.children.push({ personId: newId, linkage: 'biological' });
         }
 
+        const created = state.persons[newId];
+        if (created) {
+          const source = relType === 'child'
+            ? (function () {
+                const fam = Object.values(state.families || {}).find((f) => f && (f.partner1Id === anchorId || f.partner2Id === anchorId));
+                const p1 = fam && fam.partner1Id ? state.persons[fam.partner1Id] : null;
+                const p2 = fam && fam.partner2Id ? state.persons[fam.partner2Id] : null;
+                return (p1 && p1.sex === 'M') ? p1 : (p2 && p2.sex === 'M') ? p2 : anchor;
+              }())
+            : anchor;
+          applyMrSurnameRules(created, { surname: created.surname, altName: created.altName }, { sourcePerson: source });
+          applyAutoMarathiNames(created);
+          compactMrAuto(created);
+        }
+        applyAutoMarathiNamesToPeople(state.persons);
         state.selectedPersonId = newId;
       });
 
@@ -6830,8 +6916,13 @@ import { configureSaveCore, LOG_CHECKPOINT_LIMIT, OFFLINE_SAVE_MESSAGE, appendCh
         fields.push({ field, text: value });
       };
       add('name', getDisplayName(person));
+      add('name', formatDisplayName(person, 'en'));
+      add('name', formatDisplayName(person, 'mr'));
+      collectNameSearchTexts(person).forEach((text) => add('name', text));
       add('altName', person.altName);
+      add('altName', person.altNameMr);
       add('nickname', person.nickname);
+      add('nickname', person.nicknameMr);
       (person.emails || []).forEach(email => add('email', email));
       add('notes', person.bio || person.notes);
       add('village', person.village);
@@ -8103,6 +8194,12 @@ import { configureSaveCore, LOG_CHECKPOINT_LIMIT, OFFLINE_SAVE_MESSAGE, appendCh
             p.altName = (fd.get('altName') || '').trim();
             p.nickname = (fd.get('nickname') || '').trim();
             if (!p.nickname) delete p.nickname;
+            commitMrFieldsFromForm(p, {
+              givenMr: fd.get('givenMr'),
+              surnameMr: fd.get('surnameMr'),
+              nicknameMr: fd.get('nicknameMr'),
+              altNameMr: fd.get('altNameMr')
+            });
             p.sex = fd.get('sex') || 'U';
             p.livingStatus = fd.get('livingStatus') || 'living';
             const rawPhoto = (fd.get('photoUrl') || '').trim();
@@ -8393,6 +8490,28 @@ import { configureSaveCore, LOG_CHECKPOINT_LIMIT, OFFLINE_SAVE_MESSAGE, appendCh
       if (pop && !pop.classList.contains('hidden')) { pop.classList.add('hidden'); return; }
       if (uiState.inspectorOpen) closeInspector();
     });
+    document.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-mr-suggest]');
+      if (!btn) return;
+      e.preventDefault();
+      const form = btn.closest('form') || document;
+      const fromName = btn.getAttribute('data-mr-from') || '';
+      const toName = btn.getAttribute('data-mr-suggest') || '';
+      const src = form.querySelector(`[name="${fromName}"]`) || document.getElementById(fromName);
+      let dst = form.querySelector(`[name="${toName}"]`);
+      if (!dst) {
+        const idMap = { givenMr: 'qe-given-mr', surnameMr: 'qe-surname-mr', nicknameMr: 'qe-nickname-mr', altNameMr: 'qe-alt-mr' };
+        dst = document.getElementById(idMap[toName] || '');
+      }
+      if (!dst) return;
+      const latin = src ? src.value : '';
+      const fieldMap = { givenMr: 'given', surnameMr: 'surname', nicknameMr: 'nickname', altNameMr: 'altName' };
+      const field = fieldMap[toName] || '';
+      const sexEl = form.querySelector('select[name="sex"], input[name="sex"]:checked, input[name="qeSex"]:checked');
+      const sex = sexEl ? sexEl.value : '';
+      dst.value = transliterateToMr(latin, { sex, field });
+      dst.dispatchEvent(new Event('input', { bubbles: true }));
+    });
     // Test-only hook: compiled in only for `vite build --mode test` (dist-test/).
     // Production builds define __OSR_TEST_HOOKS__ as false, so this block is dropped.
     if (__OSR_TEST_HOOKS__) {
@@ -8449,6 +8568,10 @@ import { configureSaveCore, LOG_CHECKPOINT_LIMIT, OFFLINE_SAVE_MESSAGE, appendCh
         addNewRelativeToPerson,
         applySpouseNameDefaults,
         defaultSurnameForNewChild,
+        transliterateToMr,
+        applyAutoMarathiNames,
+        formatDisplayName,
+        commitMrField,
         getSiteTitle,
         getInviterDisplayName,
         buildTreeInviteMessage,

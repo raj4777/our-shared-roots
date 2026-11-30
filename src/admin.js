@@ -1,5 +1,6 @@
 window.FIREBASE_CONFIG = window.FIREBASE_CONFIG || null;
 
+import { collectNameSearchTexts, formatDisplayName } from './names-mr.js';
 import { applyHostingAuthDomain } from './firebase-config.js';
 import { computeAccessListsFromPermissions, frozenAccessListsFromMainDoc, reconcilePermissionsWithMainDoc, describeAclReport, nextArchiveRevision } from './acl-core.js';
 import { createShareStore, generateShareToken, buildShareUrl, buildGuestDocFields, applySuggestionToState, suggestionFieldLabel, currentValueForField, suggestionAction, suggestionActionLabel, suggestionRelationLabel, describeDeleteImpact, filterPeopleForShare, personShareLabel, isWellFormedPersonId, personDisplayName } from './share-core.js';
@@ -1323,9 +1324,17 @@ import { configureSaveCore, LOG_CHECKPOINT_LIMIT, OFFLINE_SAVE_MESSAGE, appendCh
     /* =====================================================================
      * PERMISSION, AUDIT, CHANGE DIFF, RESET CHANGE LOG & DELETE ALL HELPERS
      * ===================================================================== */
+    function adminUiLanguage() {
+      try {
+        return (typeof localStorage !== 'undefined' && localStorage.getItem('osr_ui_lang_v1') === 'mr') ? 'mr' : 'en';
+      } catch (e) {
+        return 'en';
+      }
+    }
+
     function getPersonName(p) {
       if (!p) return 'Unknown';
-      return `${p.given || ''} ${p.surname || ''}`.trim() || 'Unnamed Individual';
+      return formatDisplayName(p, adminUiLanguage());
     }
 
     function findPersonByEmail(email) {

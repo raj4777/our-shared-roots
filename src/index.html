@@ -1234,6 +1234,38 @@
           <label class="block text-[11px] font-medium text-slate-600 mb-1" for="qe-alt">Maiden / birth surname</label>
           <input id="qe-alt" name="qeAltName" type="text" autocomplete="off" class="w-full px-2.5 py-1.5 text-xs bg-white border border-stone-300 rounded-lg">
         </div>
+        <div class="grid grid-cols-2 gap-2">
+          <div>
+            <label class="block text-[11px] font-medium text-slate-600 mb-1" for="qe-given-mr">Marathi given name</label>
+            <div class="flex gap-1">
+              <input id="qe-given-mr" name="givenMr" type="text" lang="mr" autocomplete="off" class="min-w-0 flex-1 px-2.5 py-1.5 text-xs bg-white border border-stone-300 rounded-lg">
+              <button type="button" class="shrink-0 px-2 py-1 text-[10px] font-semibold text-slate-700 bg-white border border-stone-300 rounded-lg" data-mr-suggest="givenMr" data-mr-from="qeGiven" title="Fill from the Latin name">Suggest again</button>
+            </div>
+          </div>
+          <div>
+            <label class="block text-[11px] font-medium text-slate-600 mb-1" for="qe-surname-mr">Marathi surname</label>
+            <div class="flex gap-1">
+              <input id="qe-surname-mr" name="surnameMr" type="text" lang="mr" autocomplete="off" class="min-w-0 flex-1 px-2.5 py-1.5 text-xs bg-white border border-stone-300 rounded-lg">
+              <button type="button" class="shrink-0 px-2 py-1 text-[10px] font-semibold text-slate-700 bg-white border border-stone-300 rounded-lg" data-mr-suggest="surnameMr" data-mr-from="qeSurname" title="Fill from the Latin name">Suggest again</button>
+            </div>
+          </div>
+        </div>
+        <div class="grid grid-cols-2 gap-2">
+          <div>
+            <label class="block text-[11px] font-medium text-slate-600 mb-1" for="qe-nickname-mr">Marathi nickname</label>
+            <div class="flex gap-1">
+              <input id="qe-nickname-mr" name="nicknameMr" type="text" lang="mr" autocomplete="off" class="min-w-0 flex-1 px-2.5 py-1.5 text-xs bg-white border border-stone-300 rounded-lg">
+              <button type="button" class="shrink-0 px-2 py-1 text-[10px] font-semibold text-slate-700 bg-white border border-stone-300 rounded-lg" data-mr-suggest="nicknameMr" data-mr-from="qeNickname" title="Fill from the Latin name">Suggest again</button>
+            </div>
+          </div>
+          <div>
+            <label class="block text-[11px] font-medium text-slate-600 mb-1" for="qe-alt-mr">Marathi maiden / birth surname</label>
+            <div class="flex gap-1">
+              <input id="qe-alt-mr" name="altNameMr" type="text" lang="mr" autocomplete="off" class="min-w-0 flex-1 px-2.5 py-1.5 text-xs bg-white border border-stone-300 rounded-lg">
+              <button type="button" class="shrink-0 px-2 py-1 text-[10px] font-semibold text-slate-700 bg-white border border-stone-300 rounded-lg" data-mr-suggest="altNameMr" data-mr-from="qeAltName" title="Fill from the Latin name">Suggest again</button>
+            </div>
+          </div>
+        </div>
         <div class="space-y-1.5">
           <div class="text-[11px] font-medium text-slate-600">Birth</div>
           <div id="qe-birth-date"></div>
