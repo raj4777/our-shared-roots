@@ -11,6 +11,7 @@ import {
   resolveMarathiKin,
   formatMarathiKinshipSentence,
   formatMarathiKinshipLabel,
+  formatMarathiSelfLabel,
   compareReliableBirthParts,
   ageRelationFromBirthParts,
   isComparableBirthParts
@@ -30,6 +31,11 @@ assert(fs.existsSync(path.join(ROOT, 'src/kinship-mr.js')), 'kinship-mr.js is pr
 const treeSrc = fs.readFileSync(path.join(ROOT, 'src/tree.js'), 'utf8');
 assert(treeSrc.includes("from './kinship-mr.js'"), 'tree.js imports the Marathi kinship module');
 assert(treeSrc.includes('formatKinshipOfSentence') && treeSrc.includes('refreshKinshipBanner'), 'tree.js wires Marathi sentence helpers into the kinship UI');
+assert(treeSrc.includes('formatMarathiSelfLabel(person.sex)'), 'inspector uses the sex-aware Marathi self label');
+assert(treeSrc.includes('guestSession.active') && treeSrc.includes('Generation ${toRomanNumeral(genNum)}'), 'guests still see a generation label, not a self label');
+const kinSrc = fs.readFileSync(path.join(ROOT, 'src/kinship-mr.js'), 'utf8');
+assert(!kinSrc.includes('ही तुम्ही आहात') && !treeSrc.includes('ही तुम्ही आहात'), 'old feminine-only self string is gone from src');
+assert(typeof formatMarathiSelfLabel === 'function', 'formatMarathiSelfLabel is exported');
 
 // ---- User samples verbatim ------------------------------------------------
 const samples = {
@@ -247,6 +253,24 @@ assert(lastResort.term === 'नातेवाईक', 'last-resort term is neve
 assert(descriptiveMarathiChain('F.F.Z.D.D').length > 0, 'descriptive chain helper returns text');
 
 // ---- Puppeteer UI ---------------------------------------------------------
+// ---- Self label (sex-aware demonstrative) --------------------------------
+assert(formatMarathiSelfLabel('M') === 'हे तुम्ही आहात', 'male self label is हे तुम्ही आहात');
+assert(formatMarathiSelfLabel('m') === 'हे तुम्ही आहात', 'lowercase m uses हे');
+assert(formatMarathiSelfLabel('F') === 'ह्या तुम्ही आहात', 'female self label is ह्या तुम्ही आहात');
+assert(formatMarathiSelfLabel('f') === 'ह्या तुम्ही आहात', 'lowercase f uses ह्या');
+assert(formatMarathiSelfLabel('U') === 'हे आपण आहात', 'unknown sex U uses हे आपण आहात');
+assert(formatMarathiSelfLabel('N') === 'हे आपण आहात', 'neutral sex N uses हे आपण आहात');
+assert(formatMarathiSelfLabel('neutral') === 'हे आपण आहात', 'neutral word uses हे आपण आहात');
+assert(formatMarathiSelfLabel('') === 'हे आपण आहात', 'blank sex uses हे आपण आहात');
+assert(formatMarathiSelfLabel(null) === 'हे आपण आहात', 'null sex uses हे आपण आहात');
+assert(formatMarathiSelfLabel(undefined) === 'हे आपण आहात', 'missing sex uses हे आपण आहात');
+assert(formatMarathiKinshipSentence({ englishTitle: 'Self', toSex: 'M', toName: 'Sam Brook', fromName: 'Sam Brook' }) === 'हे तुम्ही आहात', 'self sentence for a man is the male self label');
+assert(formatMarathiKinshipSentence({ englishTitle: 'Self', toSex: 'F' }) === 'ह्या तुम्ही आहात', 'self sentence for a woman is the female self label');
+assert(formatMarathiKinshipSentence({ englishTitle: 'Self' }) === 'हे आपण आहात', 'self sentence with unknown sex uses हे आपण आहात');
+assert(formatMarathiKinshipLabel({ englishTitle: 'Self', toSex: 'F' }) === 'ह्या तुम्ही आहात', 'self inspector label for a woman is ह्या तुम्ही आहात');
+assert(formatMarathiKinshipSentence({ fromId: 'p_ego', toId: 'p_ego', toSex: 'M' }) === 'हे तुम्ही आहात', 'fromId === toId is treated as self');
+assert(formatMarathiKinshipLabel({ pathIds: ['p_wife'], toSex: 'F' }) === 'ह्या तुम्ही आहात', 'single-id path is treated as self');
+
 function ev(date) { return date ? [{ type: 'BIRT', date }] : []; }
 function person(id, given, surname, sex, date) {
   return { id, given, surname, sex, events: ev(date) };
@@ -554,7 +578,7 @@ const n = marathiUi.names || {};
 assert(marathiUi.mame.of === `${n.mame} हा ${n.ego} चा मामे भाऊ आहे`, 'Marathi banner sentence for मामे भाऊ: ' + marathiUi.mame.of);
 assert(marathiUi.banner === `${n.mame} हा ${n.ego} चा मामे भाऊ आहे`, 'painted banner uses the Marathi sentence: ' + marathiUi.banner);
 assert(marathiUi.inspector === 'तुमचा मामे भाऊ' || marathiUi.inspector.includes('मामे भाऊ'), 'inspector short label is तुमचा मामे भाऊ: ' + marathiUi.inspector);
-assert(marathiUi.self === 'ही तुम्ही आहात', 'inspector self label is Marathi: ' + marathiUi.self);
+assert(marathiUi.self === 'हे तुम्ही आहात', 'male ego inspector self label is हे तुम्ही आहात: ' + marathiUi.self);
 assert(marathiUi.mavas.of === `${n.mavas} ही ${n.ego} ची मावस बहीण आहे`, 'मावस बहीण sentence: ' + marathiUi.mavas.of);
 assert(marathiUi.ajoba.of === `${n.ajoba} हा ${n.ego} चे आजोबा आहे`, 'आजोबा uses चे: ' + marathiUi.ajoba.of);
 assert(marathiUi.bro.of === `${n.bro} हा ${n.ego} चा मोठा भाऊ आहे`, 'older brother with dates gets मोठा: ' + marathiUi.bro.of);
@@ -567,6 +591,44 @@ assert(marathiUi.third.of === `${n.third} ही ${n.ego} च्या आजो
 assert(marathiUi.third.label === 'तुमच्या आजोबांच्या आत्ये बहिणीची नात', '3rd cousin inspector uses तुमच्या before the chain: ' + marathiUi.third.label);
 assert(marathiUi.third.title === '3rd Cousin', 'English 3rd Cousin title is unchanged in Marathi UI');
 assert(marathiUi.mame.title === '1st Cousin', 'English title on the kinship result is unchanged even in Marathi UI');
+
+const selfUi = await page.evaluate(() => {
+  const T = window.__TREE;
+  const state = T.getState();
+  const read = (id, tweak) => {
+    if (typeof tweak === 'function') tweak(state.persons[id]);
+    state.centralPersonId = id;
+    T.openInspector(id, 'profile');
+    const res = T.computeKinship(id, id);
+    return {
+      inspector: document.getElementById('inspector-kinship-label')?.textContent || '',
+      of: T.formatKinshipOfSentence(res, id, id),
+      your: T.formatKinshipYourSentence(res, id),
+      label: T.formatKinshipInspectorLabel(res, id, id)
+    };
+  };
+  const wife = read('p_wife');
+  const unknown = read('p_sis_nodate', (p) => { p.sex = ''; });
+  // restore sister sex so later shots/tests stay consistent
+  state.persons.p_sis_nodate.sex = 'F';
+  state.centralPersonId = 'p_ego';
+  T.openInspector('p_ego', 'profile');
+  const male = {
+    inspector: document.getElementById('inspector-kinship-label')?.textContent || '',
+    of: T.formatKinshipOfSentence(T.computeKinship('p_ego', 'p_ego'), 'p_ego', 'p_ego'),
+    your: T.formatKinshipYourSentence(T.computeKinship('p_ego', 'p_ego'), 'p_ego')
+  };
+  T.setUiLanguage('en');
+  const englishSelf = document.getElementById('inspector-kinship-label')?.textContent || '';
+  const englishOf = T.formatKinshipOfSentence(T.computeKinship('p_ego', 'p_ego'), 'p_ego', 'p_ego');
+  T.setUiLanguage('mr');
+  T.openInspector('p_ego', 'profile');
+  return { wife, unknown, male, englishSelf, englishOf };
+});
+assert(selfUi.male.inspector === 'हे तुम्ही आहात' && selfUi.male.of === 'हे तुम्ही आहात' && selfUi.male.your === 'हे तुम्ही आहात', 'male self label is consistent in inspector, banner, and your-sentence: ' + JSON.stringify(selfUi.male));
+assert(selfUi.wife.inspector === 'ह्या तुम्ही आहात' && selfUi.wife.of === 'ह्या तुम्ही आहात' && selfUi.wife.your === 'ह्या तुम्ही आहात' && selfUi.wife.label === 'ह्या तुम्ही आहात', 'female self label is ह्या तुम्ही आहात in inspector, banner, and labels: ' + JSON.stringify(selfUi.wife));
+assert(selfUi.unknown.inspector === 'हे आपण आहात' && selfUi.unknown.of === 'हे आपण आहात' && selfUi.unknown.your === 'हे आपण आहात' && selfUi.unknown.label === 'हे आपण आहात', 'unknown sex uses हे आपण आहात: ' + JSON.stringify(selfUi.unknown));
+assert(selfUi.englishSelf === 'This is you' && selfUi.englishOf === 'This is you', 'English self label stays "This is you": ' + selfUi.englishSelf + ' / ' + selfUi.englishOf);
 
 // Switch back to English and confirm the banner reverts
 const back = await page.evaluate(() => {
@@ -607,6 +669,60 @@ console.log('  shot  ' + afterPath);
 const bannerShot = path.join(shotDir, 'marathi-kinship-banner.png');
 await page.screenshot({ path: bannerShot, fullPage: false });
 console.log('  shot  ' + bannerShot);
+
+async function shotSelfLabel(personId, fileName) {
+  await page.evaluate((id) => {
+    const T = window.__TREE;
+    const state = T.getState();
+    T.setUiLanguage('mr');
+    state.centralPersonId = id;
+    state.selectedPersonId = id;
+    const ui = T.getUi();
+    ui.highlightedKinship = T.computeKinship(id, id);
+    ui.kinshipBannerMode = 'your';
+    ui.inspectorOpen = true;
+    ui.inspectorTab = 'profile';
+    document.getElementById('toast-banner')?.classList.add('hidden');
+    T.invalidateTreeLayoutCache();
+    T.renderAll();
+    T.openInspector(id, 'profile');
+    const banner = document.getElementById('kinship-banner');
+    const textEl = document.getElementById('kinship-banner-text');
+    if (banner && textEl) {
+      textEl.textContent = T.formatKinshipYourSentence(ui.highlightedKinship, id);
+      banner.classList.remove('hidden');
+    }
+    T.fitTreeToScreen();
+  }, personId);
+  await new Promise(r => setTimeout(r, 200));
+  const header = await page.$('#inspector-header') || await page.$('#inspector-drawer');
+  const dest = path.join(shotDir, fileName);
+  if (header) {
+    const clip = await page.evaluate(() => {
+      const name = document.getElementById('inspector-person-name');
+      const label = document.getElementById('inspector-kinship-label');
+      const drawer = document.getElementById('inspector-drawer');
+      const top = name && name.closest('div.flex') ? name.closest('div.flex') : (name && name.parentElement && name.parentElement.parentElement);
+      const el = top || drawer;
+      const r = el.getBoundingClientRect();
+      const lr = label ? label.getBoundingClientRect() : r;
+      const pad = 16;
+      return {
+        x: Math.max(0, r.x - pad),
+        y: Math.max(0, r.y - pad),
+        width: Math.min(r.width + pad * 2, 720),
+        height: Math.min(Math.max(lr.bottom, r.bottom) - r.y + pad * 2, 360)
+      };
+    });
+    await page.screenshot({ path: dest, clip, fullPage: false });
+  } else {
+    await page.screenshot({ path: dest, fullPage: false });
+  }
+  console.log('  shot  ' + dest);
+  return dest;
+}
+await shotSelfLabel('p_ego', 'marathi-self-label-male.png');
+await shotSelfLabel('p_wife', 'marathi-self-label-female.png');
 
 assert(errs.length === 0, 'no page errors: ' + errs.join(' | '));
 

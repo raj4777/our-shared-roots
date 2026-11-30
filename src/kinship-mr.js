@@ -5,8 +5,30 @@
  *
  * This module is language data + pure helpers. It does not read the tree UI.
  */
-export const INSPECTOR_SELF_MR = 'ही तुम्ही आहात';
 export const EXTENDED_RELATIVE_MR = 'इतर नातेवाईक';
+
+/**
+ * Self-referential inspector / banner / print label in Marathi.
+ * तुम्ही is used when sex is known: हे for male, ह्या for female (not ही).
+ * Unknown, blank, or neutral sex uses respectful आपण: हे आपण आहात.
+ */
+export function formatMarathiSelfLabel(sex) {
+  const s = String(sex == null || sex === '' ? 'U' : sex).toUpperCase().charAt(0);
+  if (s === 'F') return 'ह्या तुम्ही आहात';
+  if (s === 'M') return 'हे तुम्ही आहात';
+  return 'हे आपण आहात';
+}
+
+function isSelfKinship(opts = {}) {
+  if (String(opts.englishTitle || '').toLowerCase() === 'self') return true;
+  if (opts.fromId && opts.toId && opts.fromId === opts.toId) return true;
+  if (Array.isArray(opts.pathIds) && opts.pathIds.length === 1) return true;
+  return false;
+}
+
+function selfSexFromOpts(opts = {}) {
+  return opts.toSex != null && opts.toSex !== '' ? opts.toSex : opts.fromSex;
+}
 
 function letterStep(dir, sex) {
   const s = String(sex || 'U').toUpperCase().charAt(0);
@@ -635,6 +657,7 @@ export function resolveMarathiKin(opts = {}) {
 }
 
 export function formatMarathiKinshipSentence(opts = {}) {
+  if (isSelfKinship(opts)) return formatMarathiSelfLabel(selfSexFromOpts(opts));
   const resolved = resolveMarathiKin(opts);
   const ha = pronounHa(opts.toSex);
   const cha = possessiveParticle({
@@ -648,6 +671,7 @@ export function formatMarathiKinshipSentence(opts = {}) {
 }
 
 export function formatMarathiKinshipLabel(opts = {}) {
+  if (isSelfKinship(opts)) return formatMarathiSelfLabel(selfSexFromOpts(opts));
   const resolved = resolveMarathiKin(opts);
   const cha = possessiveTumcha(resolved.gender, resolved.respectful, !!resolved.isPossessiveChain);
   return `${cha} ${resolved.term}`;

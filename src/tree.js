@@ -2,7 +2,7 @@ window.FIREBASE_CONFIG = window.FIREBASE_CONFIG || null;
 window.OSR_APPCHECK = window.OSR_APPCHECK || { siteKey: '', enterprise: false };
 
 import { applyHostingAuthDomain } from './firebase-config.js';
-import { encodeKinshipPattern, formatMarathiKinshipSentence, formatMarathiKinshipLabel, ageRelationFromBirthParts, INSPECTOR_SELF_MR, EXTENDED_RELATIVE_MR } from './kinship-mr.js';
+import { encodeKinshipPattern, formatMarathiKinshipSentence, formatMarathiKinshipLabel, formatMarathiSelfLabel, ageRelationFromBirthParts, EXTENDED_RELATIVE_MR } from './kinship-mr.js';
 import { applyAutoMarathiNames, applyAutoMarathiNamesToPeople, applyMrSurnameRules, collectNameSearchTexts, commitMrField, commitMrFieldsFromForm, compactMrAuto, MR_NAME_PAIRS, displayNickname, formatDisplayName, formatDisplayNameWithMaiden, mergeMarathiNameFields, transliterateToMr } from './names-mr.js';
 import { fetchGoogleMrSuggestions, googleMrStatusMessage } from './names-mr-google.js';
 import { computeAccessListsFromPermissions, frozenAccessListsFromMainDoc, reconcilePermissionsWithMainDoc, describeAclReport, nextArchiveRevision } from './acl-core.js';
@@ -5728,7 +5728,7 @@ import { configureSaveCore, LOG_CHECKPOINT_LIMIT, OFFLINE_SAVE_MESSAGE, appendCh
         const genNum = (generations[person.id] ?? 0) + 1;
         kinshipLabelEl.textContent = `Generation ${toRomanNumeral(genNum)}`;
       } else if (centralId && centralId === person.id) {
-        kinshipLabelEl.textContent = getUiLanguage() === 'mr' ? INSPECTOR_SELF_MR : 'This is you';
+        kinshipLabelEl.textContent = getUiLanguage() === 'mr' ? formatMarathiSelfLabel(person.sex) : 'This is you';
       } else if (centralId && appState.persons[centralId]) {
         const kin = computeKinship(centralId, person.id);
         kinshipLabelEl.textContent = formatKinshipInspectorLabel(kin, centralId, person.id);
@@ -6774,6 +6774,11 @@ import { configureSaveCore, LOG_CHECKPOINT_LIMIT, OFFLINE_SAVE_MESSAGE, appendCh
       const fromName = fromP ? getDisplayName(fromP) : '';
       const toName = toP ? getDisplayName(toP) : '';
       if (!res) return '';
+      if (res.title === 'Self') {
+        return getUiLanguage() === 'mr'
+          ? formatMarathiSelfLabel((toP && toP.sex) || (fromP && fromP.sex))
+          : 'This is you';
+      }
       if (getUiLanguage() === 'mr' && typeof formatMarathiKinshipSentence === 'function') {
         return formatMarathiKinshipSentence(buildMarathiKinOpts(res, fromId, toId));
       }
@@ -6785,6 +6790,11 @@ import { configureSaveCore, LOG_CHECKPOINT_LIMIT, OFFLINE_SAVE_MESSAGE, appendCh
       const toP = appState.persons[toId];
       const toName = toP ? getDisplayName(toP) : '';
       if (!res) return '';
+      if (res.title === 'Self') {
+        return getUiLanguage() === 'mr'
+          ? formatMarathiSelfLabel(toP && toP.sex)
+          : 'This is you';
+      }
       if (getUiLanguage() === 'mr' && typeof formatMarathiKinshipSentence === 'function') {
         return formatMarathiKinshipSentence(buildMarathiKinOpts(res, fromId, toId));
       }
@@ -6792,6 +6802,13 @@ import { configureSaveCore, LOG_CHECKPOINT_LIMIT, OFFLINE_SAVE_MESSAGE, appendCh
     }
 
     function formatKinshipInspectorLabel(res, fromId, toId) {
+      if (res && res.title === 'Self') {
+        const toP = appState.persons[toId];
+        const fromP = appState.persons[fromId];
+        return getUiLanguage() === 'mr'
+          ? formatMarathiSelfLabel((toP && toP.sex) || (fromP && fromP.sex))
+          : 'This is you';
+      }
       if (getUiLanguage() === 'mr' && typeof formatMarathiKinshipLabel === 'function') {
         if (!res) return EXTENDED_RELATIVE_MR;
         return formatMarathiKinshipLabel(buildMarathiKinOpts(res, fromId, toId));
