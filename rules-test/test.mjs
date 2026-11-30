@@ -475,6 +475,10 @@ await env.clearFirestore(); await seed();
   await check('share: editor cannot set the focus person', false, () => updateDoc(doc(ed, 'shareLinks', TOKEN2), { focusPersonId: 'p1' }));
   await check('share: a too-long focus person id is refused', false, () => updateDoc(doc(sup, 'shareLinks', TOKEN2), { focusPersonId: 'x'.repeat(101) }));
   await check('share: anonymous still cannot read shareConfig even with a focus person', false, () => getDoc(doc(an3, 'shareConfig', ARCHIVE_ID)));
+  await check('share: super admin can store centralPersonId on the link', true, () => { const b = writeBatch(sup); b.update(doc(sup, 'shareLinks', TOKEN2), { focusPersonId: 'p1', centralPersonId: 'p1' }); b.set(doc(sup, 'shareConfig', ARCHIVE_ID), { token: TOKEN2, active: true, treeId: ARCHIVE_ID, updatedAt: serverTimestamp(), updatedByUid: 'uid-super', focusPersonId: 'p1', centralPersonId: 'p1' }); return b.commit(); });
+  await check('share: editor cannot set centralPersonId', false, () => updateDoc(doc(ed, 'shareLinks', TOKEN2), { centralPersonId: 'gp' }));
+  await check('share: a too-long centralPersonId is refused', false, () => updateDoc(doc(sup, 'shareLinks', TOKEN2), { centralPersonId: 'x'.repeat(101) }));
+  await check('share: clearing centralPersonId is allowed', true, () => updateDoc(doc(sup, 'shareLinks', TOKEN2), { focusPersonId: '', centralPersonId: '' }));
 
 }
 

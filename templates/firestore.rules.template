@@ -298,13 +298,14 @@ service cloud.firestore {
       allow get: if isSuperAdmin();
       allow list: if false;
       allow create, update: if isSuperAdmin() && treeId == '__ARCHIVE_ID__'
-        && request.resource.data.keys().hasOnly(['token', 'active', 'treeId', 'updatedAt', 'updatedByUid', 'focusPersonId'])
+        && request.resource.data.keys().hasOnly(['token', 'active', 'treeId', 'updatedAt', 'updatedByUid', 'focusPersonId', 'centralPersonId'])
         && request.resource.data.token is string && request.resource.data.token.size() >= 40
         && request.resource.data.active is bool
         && request.resource.data.treeId == treeId
         && request.resource.data.updatedAt == request.time
         && request.resource.data.updatedByUid == request.auth.uid
-        && (!('focusPersonId' in request.resource.data) || (request.resource.data.focusPersonId is string && request.resource.data.focusPersonId.size() <= 100));
+        && (!('focusPersonId' in request.resource.data) || (request.resource.data.focusPersonId is string && request.resource.data.focusPersonId.size() <= 100))
+        && (!('centralPersonId' in request.resource.data) || (request.resource.data.centralPersonId is string && request.resource.data.centralPersonId.size() <= 100));
       allow delete: if isSuperAdmin();
     }
 
@@ -313,16 +314,18 @@ service cloud.firestore {
       allow list: if false;
       allow create: if isSuperAdmin()
         && token.size() >= 40 && token.size() <= 128
-        && request.resource.data.keys().hasOnly(['active', 'treeId', 'createdAt', 'createdByUid', 'focusPersonId'])
+        && request.resource.data.keys().hasOnly(['active', 'treeId', 'createdAt', 'createdByUid', 'focusPersonId', 'centralPersonId'])
         && request.resource.data.active is bool
         && request.resource.data.treeId == '__ARCHIVE_ID__'
         && request.resource.data.createdAt == request.time
         && request.resource.data.createdByUid == request.auth.uid
-        && (!('focusPersonId' in request.resource.data) || (request.resource.data.focusPersonId is string && request.resource.data.focusPersonId.size() <= 100));
+        && (!('focusPersonId' in request.resource.data) || (request.resource.data.focusPersonId is string && request.resource.data.focusPersonId.size() <= 100))
+        && (!('centralPersonId' in request.resource.data) || (request.resource.data.centralPersonId is string && request.resource.data.centralPersonId.size() <= 100));
       allow update: if isSuperAdmin()
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['active', 'focusPersonId'])
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['active', 'focusPersonId', 'centralPersonId'])
         && request.resource.data.active is bool
-        && (!('focusPersonId' in request.resource.data) || (request.resource.data.focusPersonId is string && request.resource.data.focusPersonId.size() <= 100));
+        && (!('focusPersonId' in request.resource.data) || (request.resource.data.focusPersonId is string && request.resource.data.focusPersonId.size() <= 100))
+        && (!('centralPersonId' in request.resource.data) || (request.resource.data.centralPersonId is string && request.resource.data.centralPersonId.size() <= 100));
       allow delete: if isSuperAdmin();
     }
 

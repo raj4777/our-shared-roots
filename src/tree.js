@@ -7,7 +7,7 @@ import { applyAutoMarathiNames, applyAutoMarathiNamesToPeople, applyMrSurnameRul
 import { fetchGoogleMrSuggestions, googleMrStatusMessage } from './names-mr-google.js';
 import { computeAccessListsFromPermissions, frozenAccessListsFromMainDoc, reconcilePermissionsWithMainDoc, describeAclReport, nextArchiveRevision } from './acl-core.js';
 import { createEditLockManager } from './edit-locks.js';
-import { createShareStore, readShareTokenFromUrl, readShareFocusFromUrl, stripShareTokenFromUrl, guestStateFromDoc, buildGuestDocFields, GUEST_TOKEN_STORAGE_KEY, SHARE_FOCUS_STORAGE_KEY, GUEST_BANNER_TEXT, SUGGESTION_FIELDS, currentValueForField, buildSuggestion, validateSuggestion, isWellFormedToken, isWellFormedPersonId, resolveShareFocusPersonId, applyNamePrefill, suggestionRelationLabel } from './share-core.js';
+import { createShareStore, readShareTokenFromUrl, readShareFocusFromUrl, stripShareTokenFromUrl, guestStateFromDoc, buildGuestDocFields, publishGuestViewWithFocus, GUEST_TOKEN_STORAGE_KEY, SHARE_FOCUS_STORAGE_KEY, GUEST_BANNER_TEXT, SUGGESTION_FIELDS, currentValueForField, buildSuggestion, validateSuggestion, isWellFormedToken, isWellFormedPersonId, resolveShareFocusPersonId, resolveViewPersonId, applyNamePrefill, suggestionRelationLabel } from './share-core.js';
 import { configureSaveCore, LOG_CHECKPOINT_LIMIT, OFFLINE_SAVE_MESSAGE, appendChangeLogEntry, applyDomainDiffToSnap, assignLogCheckpoints, clearAppErrorLog, compactChangeLogEvents, computeDomainDiff, deepClone, describeLogStorage, describeMainStorage, entryIsRevertible, escapeHtml, extractEmbeddedLog, formatFirestoreError, formatStorageKb, generateId, getArchiveDocPath, getArchiveId, getArchiveLogDocPath, getArchiveLogId, getEntryDiff, getOsConfig, isOfflineWriteError, isOwnEchoSnapshot, jsonFitsInDoc, loadAppErrorLog, logStateFromLogDoc, mergeLogStates, openFirestoreDatabase, paintStorageRow, reconstructStateBeforeEntry, recordAppError, rememberOwnStamp, reservedSizeForFields, trimChangeLogToFit, writeArchiveAndLog } from './save-core.js';
 
     import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
@@ -67,9 +67,12 @@ import { configureSaveCore, LOG_CHECKPOINT_LIMIT, OFFLINE_SAVE_MESSAGE, appendCh
       } catch (e) {}
       return sessionShareFocusId;
     }
-    // p= is the real focus (shareLinks is Super Admin get-only, so guests could
-    // not read a stored focus from that doc). After t= is stripped, p= stays in
-    // the address bar (and in sessionStorage) so a reload still centers correctly.
+    // Precedence for the opening person: explicit p= in the URL, then the
+    // per-link id served in the guest document (shareFocusPersonId), then the
+    // tree's default root. shareLinks is Super Admin get-only, so guests read
+    // the stored id from the guest doc when a messenger has stripped p=.
+    // After t= is stripped, p= (if still present) stays in the address bar and
+    // in sessionStorage so a reload still centers correctly.
     function captureShareFocusFromUrl(href) {
       const url = href || (typeof location !== 'undefined' ? location.href : '');
       const fromUrl = readShareFocusFromUrl(url);
@@ -83,7 +86,7 @@ import { configureSaveCore, LOG_CHECKPOINT_LIMIT, OFFLINE_SAVE_MESSAGE, appendCh
     }
     function viewRootPersonId(fallbackId) {
       const fallback = fallbackId || (appState.centralPersonId && appState.persons[appState.centralPersonId] ? appState.centralPersonId : (Object.keys(appState.persons || {})[0] || null));
-      return resolveShareFocusPersonId(appState.persons, sessionShareFocusId, fallback);
+      return resolveViewPersonId(appState.persons, sessionShareFocusId, appState.shareFocusPersonId, fallback);
     }
     captureShareFocusFromUrl();
     function pendingGuestToken() {
@@ -3459,8 +3462,9 @@ import { configureSaveCore, LOG_CHECKPOINT_LIMIT, OFFLINE_SAVE_MESSAGE, appendCh
       if (guestSession.active || !canEditTree() || !firebaseUser) return { ok: false, skipped: true };
       try {
         if (!(await shareStore.guestViewExists())) return { ok: true, skipped: true };
-        const fields = buildGuestDocFields(appState, { updatedAt: new Date().toISOString(), updatedByEmail: getActiveUserEmail(), updatedByUid: firebaseUser.uid });
-        await shareStore.publishGuestView(fields);
+        // Preserve the per-link focus already in the guest doc: editors cannot
+        // read shareLinks, and a tree save must not drop the stored person.
+        const fields = await publishGuestViewWithFocus(shareStore, appState, { updatedAt: new Date().toISOString(), updatedByEmail: getActiveUserEmail(), updatedByUid: firebaseUser.uid });
         return { ok: true, fields };
       } catch (err) {
         console.warn('Guest view refresh skipped:', err?.code || err);

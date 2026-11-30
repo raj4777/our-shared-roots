@@ -4,8 +4,9 @@ import { applyAutoMarathiNames, applyMrSurnameRules, collectNameSearchTexts, com
 // functions they already import, so this file never loads Firebase itself.
 //
 // Document IDs follow the archive id from config.js (default: familytree):
-//   shareConfig/{archiveId}           Super Admin only: { token, active, treeId, updatedAt, updatedByUid, focusPersonId? }
-//   shareLinks/{token}                Super Admin only (get by id, never listed): { active, treeId, createdAt, createdByUid, focusPersonId? }
+//   shareConfig/{archiveId}           Super Admin only: { token, active, treeId, updatedAt, updatedByUid, focusPersonId?, centralPersonId? }
+//   shareLinks/{token}                Super Admin only (get by id, never listed): { active, treeId, createdAt, createdByUid, focusPersonId?, centralPersonId? }
+//                                     centralPersonId is the per-link focus (focusPersonId is kept in sync for older docs).
 //   guestAccess/{uid}                 the visitor's own pointer: { token, createdAt }
 //   archives/{archiveId}_guest        redacted tree for link visitors (written by editors)
 //   suggestions/{id}                  suggested changes from Google-signed-in users
@@ -68,9 +69,11 @@ export function readShareFocusFromUrl(href) {
 }
 
 // The tree page lives next to admin.html. A focused link is
-// "<this folder>/?t=<token>&p=<personId>". The person id is on the URL (not
-// only on the shareLinks doc) so guests and signed-in members can both honour
-// it: only the Super Admin can read shareLinks/{token}.
+// "<this folder>/?t=<token>&p=<personId>". p= is the explicit URL focus.
+// The same id is also stored on shareLinks/{token} as centralPersonId (and
+// the older focusPersonId) and served in the guest document as
+// shareFocusPersonId, so a visitor still lands on that person if a messenger
+// strips the query string. Guests cannot read shareLinks/{token}.
 export function buildShareUrl(pageHref, token, focusPersonId) {
   const u = new URL('./', pageHref);
   u.search = '';
@@ -101,8 +104,33 @@ export function personDisplayName(person) {
 // "Name (birth year)" so two people with the same name can be told apart.
 export function personShareLabel(person) {
   const name = personDisplayName(person) || 'Unnamed';
+  const mrParts = [person && person.givenMr, person && person.surnameMr].map(v => String(v || '').trim()).filter(Boolean);
+  const mr = mrParts.join(' ');
+  const withScript = (mr && mr !== name) ? `${name} · ${mr}` : name;
   const year = birthYearOfPerson(person);
-  return year ? `${name} (${year})` : name;
+  return year ? `${withScript} (${year})` : withScript;
+}
+
+// Prefer the newer centralPersonId, then the older focusPersonId, so existing
+// shareLinks / shareConfig documents keep working.
+export function readShareFocusIdFromConfig(cfg) {
+  if (!cfg) return '';
+  const id = cfg.centralPersonId || cfg.focusPersonId || '';
+  return isWellFormedPersonId(id) ? id : '';
+}
+
+export function shareLinkFocusFields(focusPersonId) {
+  const focus = isWellFormedPersonId(focusPersonId) ? focusPersonId : '';
+  return { focusPersonId: focus, centralPersonId: focus };
+}
+
+export function shareFocusIdFromGuestDoc(data) {
+  if (!data) return '';
+  try {
+    const view = (typeof data.payloadJson === 'string') ? JSON.parse(data.payloadJson) : data;
+    const id = (view && (view.shareFocusPersonId || view.shareFocusPersonId === '')) ? view.shareFocusPersonId : '';
+    return isWellFormedPersonId(id) ? id : '';
+  } catch (e) { return ''; }
 }
 
 export function filterPeopleForShare(persons, query) {
@@ -117,11 +145,19 @@ export function filterPeopleForShare(persons, query) {
   });
 }
 
+// First id that still exists in the tree wins. Typical order: explicit URL
+// param, then the per-link id served in the guest doc, then the tree's default
+// root. A deleted or unknown id is skipped.
+export function resolveViewPersonId(persons, ...ids) {
+  for (const id of ids) {
+    if (id && persons && persons[id]) return id;
+  }
+  const keys = Object.keys(persons || {});
+  return keys[0] || '';
+}
+
 export function resolveShareFocusPersonId(persons, requestedId, fallbackId) {
-  if (requestedId && persons && persons[requestedId]) return requestedId;
-  if (fallbackId && persons && persons[fallbackId]) return fallbackId;
-  const ids = Object.keys(persons || {});
-  return ids[0] || '';
+  return resolveViewPersonId(persons, requestedId, fallbackId);
 }
 
 // ---------------------------------------------------------------- redaction
@@ -163,7 +199,7 @@ export function redactPersonForGuest(p) {
   return out;
 }
 
-export function redactStateForGuest(state) {
+export function redactStateForGuest(state, opts = {}) {
   const persons = {};
   const srcPersons = (state && state.persons) || {};
   Object.values(srcPersons).forEach(p => { if (p && p.id) persons[p.id] = redactPersonForGuest(p); });
@@ -191,17 +227,24 @@ export function redactStateForGuest(state) {
     families[f.id] = out;
   });
   const title = str(state && state.tree && state.tree.title, 500) || 'Family Tree';
+  const storedRaw = (opts && opts.shareFocusPersonId) || '';
+  const shareFocusPersonId = (isWellFormedPersonId(storedRaw) && persons[storedRaw]) ? storedRaw : null;
   return {
     format: GUEST_FORMAT,
     tree: { id: str(state && state.tree && state.tree.id, 100) || 'tree', title, revision: (state && state.tree && state.tree.revision) || 1 },
     persons,
     families,
-    centralPersonId: (state && state.centralPersonId && persons[state.centralPersonId]) ? state.centralPersonId : null
+    // Tree default root (fallback when the link has no focus, or the focused
+    // person was deleted). Only an id already present in `persons`.
+    centralPersonId: (state && state.centralPersonId && persons[state.centralPersonId]) ? state.centralPersonId : null,
+    // Per-link focus copied from shareLinks/{token}.centralPersonId so a guest
+    // whose URL params were stripped still lands on that person.
+    shareFocusPersonId
   };
 }
 
-export function buildGuestDocFields(state, meta) {
-  const view = redactStateForGuest(state);
+export function buildGuestDocFields(state, meta, opts = {}) {
+  const view = redactStateForGuest(state, opts);
   return {
     format: GUEST_FORMAT,
     payloadJson: JSON.stringify(view),
@@ -221,11 +264,26 @@ export function guestStateFromDoc(data) {
     persons: view.persons || {},
     families: view.families || {},
     centralPersonId: view.centralPersonId || null,
+    shareFocusPersonId: view.shareFocusPersonId || null,
     superAdminEmail: '',
     accessControl: { permissions: [], auditLog: [] },
     changeEvents: [],
     changeSequence: 0
   };
+}
+
+// Editors refresh the guest copy after a tree save, but they cannot read
+// shareConfig / shareLinks. If the caller does not pass a share focus, keep
+// the one already published so a later save does not drop the per-link person.
+export async function publishGuestViewWithFocus(store, state, meta, opts = {}) {
+  let focus = opts.shareFocusPersonId;
+  if (focus === undefined) {
+    try { focus = shareFocusIdFromGuestDoc(await store.loadGuestView()); }
+    catch (e) { focus = ''; }
+  }
+  const fields = buildGuestDocFields(state, meta, { shareFocusPersonId: focus });
+  await store.publishGuestView(fields);
+  return fields;
 }
 
 // --------------------------------------------------------------- suggestions
@@ -601,34 +659,34 @@ export function createShareStore(getDb, fs, opts = {}) {
     },
     // Creates a new link. If oldToken is given, that link is deleted in the
     // same batch, so the old URL stops working at once.
-    async rotate({ newToken, oldToken, active, uid, focusPersonId }) {
+    async rotate({ newToken, oldToken, active, uid, focusPersonId, centralPersonId }) {
       const id = treeId();
-      const focus = isWellFormedPersonId(focusPersonId) ? focusPersonId : '';
+      const focus = shareLinkFocusFields(centralPersonId || focusPersonId);
       const b = fs.writeBatch(getDb());
-      const link = { active: Boolean(active), treeId: id, createdAt: fs.serverTimestamp(), createdByUid: uid, focusPersonId: focus };
+      const link = { active: Boolean(active), treeId: id, createdAt: fs.serverTimestamp(), createdByUid: uid, ...focus };
       b.set(d('shareLinks', newToken), link);
       if (oldToken && oldToken !== newToken) b.delete(d('shareLinks', oldToken));
-      const cfg = { token: newToken, active: Boolean(active), treeId: id, updatedAt: fs.serverTimestamp(), updatedByUid: uid, focusPersonId: focus };
+      const cfg = { token: newToken, active: Boolean(active), treeId: id, updatedAt: fs.serverTimestamp(), updatedByUid: uid, ...focus };
       b.set(d(...shareConfigPath(id)), cfg);
       await b.commit();
     },
-    async setActive({ token, active, uid, focusPersonId }) {
+    async setActive({ token, active, uid, focusPersonId, centralPersonId }) {
       const id = treeId();
-      const focus = isWellFormedPersonId(focusPersonId) ? focusPersonId : '';
+      const focus = shareLinkFocusFields(centralPersonId || focusPersonId);
       const b = fs.writeBatch(getDb());
-      b.update(d('shareLinks', token), { active: Boolean(active), focusPersonId: focus });
-      const cfg = { token, active: Boolean(active), treeId: id, updatedAt: fs.serverTimestamp(), updatedByUid: uid, focusPersonId: focus };
+      b.update(d('shareLinks', token), { active: Boolean(active), ...focus });
+      const cfg = { token, active: Boolean(active), treeId: id, updatedAt: fs.serverTimestamp(), updatedByUid: uid, ...focus };
       b.set(d(...shareConfigPath(id)), cfg);
       await b.commit();
     },
-    async setFocusPerson({ token, active, uid, focusPersonId }) {
+    async setFocusPerson({ token, active, uid, focusPersonId, centralPersonId }) {
       const id = treeId();
-      const focus = isWellFormedPersonId(focusPersonId) ? focusPersonId : '';
+      const focus = shareLinkFocusFields(centralPersonId || focusPersonId);
       const b = fs.writeBatch(getDb());
       if (token) {
-        b.update(d('shareLinks', token), { active: Boolean(active), focusPersonId: focus });
+        b.update(d('shareLinks', token), { active: Boolean(active), ...focus });
       }
-      const cfg = { token: token || '', active: Boolean(active), treeId: id, updatedAt: fs.serverTimestamp(), updatedByUid: uid, focusPersonId: focus };
+      const cfg = { token: token || '', active: Boolean(active), treeId: id, updatedAt: fs.serverTimestamp(), updatedByUid: uid, ...focus };
       b.set(d(...shareConfigPath(id)), cfg);
       await b.commit();
     },

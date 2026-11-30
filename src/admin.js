@@ -3,7 +3,7 @@ window.FIREBASE_CONFIG = window.FIREBASE_CONFIG || null;
 import { collectNameSearchTexts, formatDisplayName } from './names-mr.js';
 import { applyHostingAuthDomain } from './firebase-config.js';
 import { computeAccessListsFromPermissions, frozenAccessListsFromMainDoc, reconcilePermissionsWithMainDoc, describeAclReport, nextArchiveRevision } from './acl-core.js';
-import { createShareStore, generateShareToken, buildShareUrl, buildGuestDocFields, applySuggestionToState, suggestionFieldLabel, currentValueForField, suggestionAction, suggestionActionLabel, suggestionRelationLabel, describeDeleteImpact, filterPeopleForShare, personShareLabel, isWellFormedPersonId, personDisplayName } from './share-core.js';
+import { createShareStore, generateShareToken, buildShareUrl, buildGuestDocFields, publishGuestViewWithFocus, applySuggestionToState, suggestionFieldLabel, currentValueForField, suggestionAction, suggestionActionLabel, suggestionRelationLabel, describeDeleteImpact, filterPeopleForShare, personShareLabel, isWellFormedPersonId, personDisplayName, readShareFocusIdFromConfig } from './share-core.js';
 import { configureSaveCore, LOG_CHECKPOINT_LIMIT, OFFLINE_SAVE_MESSAGE, appendChangeLogEntry, applyDomainDiffToSnap, clearAppErrorLog, compactChangeLogEvents, computeDomainDiff, deepClone, describeLogStorage, describeMainStorage, downloadAppErrorLog, entryIsRevertible, escapeHtml, extractEmbeddedLog, findRevertConflictsFromDiff, formatFirestoreError, formatStorageKb, generateId, getArchiveDocPath, getArchiveId, getArchiveLogDocPath, getArchiveLogId, getEntryDiff, getOsConfig, hasLegacySnapshots, hasUsableDiff, isOwnEchoSnapshot, jsonFitsInDoc, loadAppErrorLog, logStateFromLogDoc, mergeLogStates, miniSnapFromDiff, openFirestoreDatabase, paintStorageRow, reconstructStateBeforeEntry, recordAppError, rememberOwnStamp, reservedSizeForFields, trimChangeLogToFit, utf8ByteLength, writeArchiveAndLog } from './save-core.js';
 
     import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
@@ -3747,8 +3747,11 @@ import { configureSaveCore, LOG_CHECKPOINT_LIMIT, OFFLINE_SAVE_MESSAGE, appendCh
       return isAdminAuthorized() && canManageAccess();
     }
     function currentShareFocusId() {
-      const id = shareConfigCache && shareConfigCache.focusPersonId;
-      return isWellFormedPersonId(id) ? id : '';
+      return readShareFocusIdFromConfig(shareConfigCache);
+    }
+    function focusCacheFields(focusPersonId) {
+      const id = isWellFormedPersonId(focusPersonId) && appState.persons[focusPersonId] ? focusPersonId : '';
+      return { focusPersonId: id, centralPersonId: id };
     }
     function currentShareUrl() {
       if (!(shareConfigCache && shareConfigCache.token)) return '';
@@ -3835,9 +3838,7 @@ import { configureSaveCore, LOG_CHECKPOINT_LIMIT, OFFLINE_SAVE_MESSAGE, appendCh
       return { updatedAt: new Date().toISOString(), updatedByEmail: getActiveAdminEmail(), updatedByUid: (firebaseUser && firebaseUser.uid) || '' };
     }
     async function publishGuestViewNow() {
-      const fields = buildGuestDocFields(appState, guestMeta());
-      await shareStore.publishGuestView(fields);
-      return fields;
+      return publishGuestViewWithFocus(shareStore, appState, guestMeta(), { shareFocusPersonId: currentShareFocusId() });
     }
     let guestRefreshTimer = null;
     function scheduleGuestViewRefresh(delayMs = 3000) {
@@ -3860,8 +3861,8 @@ import { configureSaveCore, LOG_CHECKPOINT_LIMIT, OFFLINE_SAVE_MESSAGE, appendCh
       return withSharingBusy(async () => {
         const token = generateShareToken();
         const focusPersonId = currentShareFocusId();
-        await shareStore.rotate({ newToken: token, oldToken: null, active: true, uid: firebaseUser.uid, focusPersonId });
-        shareConfigCache = { token, active: true, focusPersonId };
+        await shareStore.rotate({ newToken: token, oldToken: null, active: true, uid: firebaseUser.uid, focusPersonId, centralPersonId: focusPersonId });
+        shareConfigCache = { token, active: true, ...focusCacheFields(focusPersonId) };
         await publishGuestViewNow();
         setShareStatus('Share link created and turned on. The guest view was published.');
         showToast('Share link created.');
@@ -3874,8 +3875,9 @@ import { configureSaveCore, LOG_CHECKPOINT_LIMIT, OFFLINE_SAVE_MESSAGE, appendCh
         const oldToken = shareConfigCache.token;
         const token = generateShareToken();
         const focusPersonId = currentShareFocusId();
-        await shareStore.rotate({ newToken: token, oldToken, active: Boolean(shareConfigCache.active), uid: firebaseUser.uid, focusPersonId });
-        shareConfigCache = { token, active: Boolean(shareConfigCache.active), focusPersonId };
+        await shareStore.rotate({ newToken: token, oldToken, active: Boolean(shareConfigCache.active), uid: firebaseUser.uid, focusPersonId, centralPersonId: focusPersonId });
+        shareConfigCache = { token, active: Boolean(shareConfigCache.active), ...focusCacheFields(focusPersonId) };
+        if (shareConfigCache.active) await publishGuestViewNow();
         setShareStatus('New link created. The old link stopped working immediately; send the new one to the family.');
         showToast('Share link regenerated. The old link no longer works.');
         return token;
@@ -3892,7 +3894,7 @@ import { configureSaveCore, LOG_CHECKPOINT_LIMIT, OFFLINE_SAVE_MESSAGE, appendCh
     function setShareLinkActive(active) {
       if (!canManageShareLink() || !shareConfigCache?.token) return null;
       return withSharingBusy(async () => {
-        await shareStore.setActive({ token: shareConfigCache.token, active, uid: firebaseUser.uid, focusPersonId: currentShareFocusId() });
+        await shareStore.setActive({ token: shareConfigCache.token, active, uid: firebaseUser.uid, focusPersonId: currentShareFocusId(), centralPersonId: currentShareFocusId() });
         shareConfigCache = { ...shareConfigCache, active: Boolean(active) };
         if (active) await publishGuestViewNow();
         setShareStatus(active ? 'The link is on. Visitors see the guest view.' : 'The link is off. Nobody can open the guest view with it until you turn it back on.');
@@ -3905,13 +3907,14 @@ import { configureSaveCore, LOG_CHECKPOINT_LIMIT, OFFLINE_SAVE_MESSAGE, appendCh
       shareFocusQuery = null;
       if (!canManageShareLink()) return null;
       if (!shareConfigCache?.token) {
-        shareConfigCache = { ...(shareConfigCache || {}), focusPersonId };
+        shareConfigCache = { ...(shareConfigCache || {}), ...focusCacheFields(focusPersonId) };
         renderShareLinkCard();
         return Promise.resolve(focusPersonId);
       }
       return withSharingBusy(async () => {
-        await shareStore.setFocusPerson({ token: shareConfigCache.token, active: Boolean(shareConfigCache.active), uid: firebaseUser.uid, focusPersonId });
-        shareConfigCache = { ...shareConfigCache, focusPersonId };
+        await shareStore.setFocusPerson({ token: shareConfigCache.token, active: Boolean(shareConfigCache.active), uid: firebaseUser.uid, focusPersonId, centralPersonId: focusPersonId });
+        shareConfigCache = { ...shareConfigCache, ...focusCacheFields(focusPersonId) };
+        if (shareConfigCache.active) await publishGuestViewNow();
         const person = focusPersonId ? appState.persons[focusPersonId] : null;
         setShareStatus(person
           ? 'The share link will open on ' + personShareLabel(person) + '.'
