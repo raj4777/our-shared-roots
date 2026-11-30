@@ -2,6 +2,7 @@ window.FIREBASE_CONFIG = window.FIREBASE_CONFIG || null;
 window.OSR_APPCHECK = window.OSR_APPCHECK || { siteKey: '', enterprise: false };
 
 import { applyHostingAuthDomain } from './firebase-config.js';
+import { encodeKinshipPattern, formatMarathiKinshipSentence, formatMarathiKinshipLabel, ageRelationFromBirthParts, INSPECTOR_SELF_MR, EXTENDED_RELATIVE_MR } from './kinship-mr.js';
 import { computeAccessListsFromPermissions, frozenAccessListsFromMainDoc, reconcilePermissionsWithMainDoc, describeAclReport, nextArchiveRevision } from './acl-core.js';
 import { createEditLockManager } from './edit-locks.js';
 import { createShareStore, readShareTokenFromUrl, readShareFocusFromUrl, stripShareTokenFromUrl, guestStateFromDoc, buildGuestDocFields, GUEST_TOKEN_STORAGE_KEY, SHARE_FOCUS_STORAGE_KEY, GUEST_BANNER_TEXT, SUGGESTION_FIELDS, currentValueForField, buildSuggestion, validateSuggestion, isWellFormedToken, isWellFormedPersonId, resolveShareFocusPersonId, applyNamePrefill, suggestionRelationLabel } from './share-core.js';
@@ -4764,6 +4765,7 @@ import { configureSaveCore, LOG_CHECKPOINT_LIMIT, OFFLINE_SAVE_MESSAGE, appendCh
       renderInspector(layout.generations);
       ensureLanguageSwitcher();
       applyI18n(document);
+      refreshKinshipBanner();
       applyEditLockUi();
     }
 
@@ -5697,10 +5699,10 @@ import { configureSaveCore, LOG_CHECKPOINT_LIMIT, OFFLINE_SAVE_MESSAGE, appendCh
         const genNum = (generations[person.id] ?? 0) + 1;
         kinshipLabelEl.textContent = `Generation ${toRomanNumeral(genNum)}`;
       } else if (centralId && centralId === person.id) {
-        kinshipLabelEl.textContent = 'This is you';
+        kinshipLabelEl.textContent = getUiLanguage() === 'mr' ? INSPECTOR_SELF_MR : 'This is you';
       } else if (centralId && appState.persons[centralId]) {
         const kin = computeKinship(centralId, person.id);
-        kinshipLabelEl.textContent = kin ? `Your ${kin.title.toLowerCase()}` : 'Extended relative';
+        kinshipLabelEl.textContent = formatKinshipInspectorLabel(kin, centralId, person.id);
       } else {
         const genNum = (generations[person.id] ?? 0) + 1;
         kinshipLabelEl.textContent = `Generation ${toRomanNumeral(genNum)}`;
@@ -6611,6 +6613,100 @@ import { configureSaveCore, LOG_CHECKPOINT_LIMIT, OFFLINE_SAVE_MESSAGE, appendCh
       return 'Adopted ' + title[0].toLowerCase() + title.slice(1);
     }
 
+    function birthPartsOf(person) {
+      const ev = (person && person.events || []).find(e => e && e.type === 'BIRT');
+      if (!ev || ev.date == null || ev.date === '') return null;
+      return typeof parseFlexibleDateParts === 'function' ? parseFlexibleDateParts(ev.date) : null;
+    }
+
+    function kinshipTitleFlags(title) {
+      const t = String(title || '');
+      return {
+        half: /^Half-/i.test(t),
+        step: /^Step/i.test(t),
+        adoptive: /^(Adoptive |Adopted )/i.test(t)
+      };
+    }
+
+    function resolveKinshipPattern(res, fromId, toId) {
+      if (!res) return '';
+      if (res.pattern) return res.pattern;
+      if (typeof encodeKinshipPattern === 'function' && Array.isArray(res.path) && res.path.length >= 2) {
+        return encodeKinshipPattern(res.path, id => appState.persons[id] && appState.persons[id].sex);
+      }
+      return '';
+    }
+
+    function buildMarathiKinOpts(res, fromId, toId) {
+      const fromP = appState.persons[fromId];
+      const toP = appState.persons[toId];
+      const flags = kinshipTitleFlags(res && res.title);
+      const pattern = resolveKinshipPattern(res, fromId, toId);
+      let ageRelation = null;
+      if (typeof ageRelationFromBirthParts === 'function') {
+        ageRelation = ageRelationFromBirthParts(birthPartsOf(fromP), birthPartsOf(toP));
+      }
+      return {
+        path: res && res.path,
+        pathIds: res && res.pathIds,
+        pattern,
+        englishTitle: res && res.title,
+        fromName: fromP ? getDisplayName(fromP) : '',
+        toName: toP ? getDisplayName(toP) : '',
+        fromSex: fromP && fromP.sex,
+        toSex: toP && toP.sex,
+        ageRelation,
+        getSex: (id) => appState.persons[id] && appState.persons[id].sex,
+        half: flags.half,
+        step: flags.step,
+        adoptive: flags.adoptive
+      };
+    }
+
+    function formatKinshipOfSentence(res, fromId, toId) {
+      const fromP = appState.persons[fromId];
+      const toP = appState.persons[toId];
+      const fromName = fromP ? getDisplayName(fromP) : '';
+      const toName = toP ? getDisplayName(toP) : '';
+      if (!res) return '';
+      if (getUiLanguage() === 'mr' && typeof formatMarathiKinshipSentence === 'function') {
+        return formatMarathiKinshipSentence(buildMarathiKinOpts(res, fromId, toId));
+      }
+      return `${toName} is ${res.title} of ${fromName}`;
+    }
+
+    function formatKinshipYourSentence(res, toId) {
+      const fromId = appState.centralPersonId;
+      const toP = appState.persons[toId];
+      const toName = toP ? getDisplayName(toP) : '';
+      if (!res) return '';
+      if (getUiLanguage() === 'mr' && typeof formatMarathiKinshipSentence === 'function') {
+        return formatMarathiKinshipSentence(buildMarathiKinOpts(res, fromId, toId));
+      }
+      return `${toName} is your ${res.title}`;
+    }
+
+    function formatKinshipInspectorLabel(res, fromId, toId) {
+      if (getUiLanguage() === 'mr' && typeof formatMarathiKinshipLabel === 'function') {
+        if (!res) return EXTENDED_RELATIVE_MR;
+        return formatMarathiKinshipLabel(buildMarathiKinOpts(res, fromId, toId));
+      }
+      return res ? `Your ${res.title.toLowerCase()}` : 'Extended relative';
+    }
+
+    function refreshKinshipBanner() {
+      const res = uiState.highlightedKinship;
+      const banner = document.getElementById('kinship-banner');
+      const el = document.getElementById('kinship-banner-text');
+      if (!banner || !el || !res) return;
+      const fromId = res.pathIds && res.pathIds[0];
+      const toId = res.pathIds && res.pathIds[res.pathIds.length - 1];
+      if (!fromId || !toId) return;
+      el.textContent = uiState.kinshipBannerMode === 'your'
+        ? formatKinshipYourSentence(res, toId)
+        : formatKinshipOfSentence(res, fromId, toId);
+    }
+
     function computeKinship(fromId, toId) {
       if (!fromId || !toId || !appState.persons[fromId] || !appState.persons[toId]) return null;
       if (fromId === toId) {
@@ -6690,9 +6786,15 @@ import { configureSaveCore, LOG_CHECKPOINT_LIMIT, OFFLINE_SAVE_MESSAGE, appendCh
           if ((title === 'Brother' || title === 'Sister' || title === 'Sibling') && sharedParentIds(fromId, toId).length === 1) {
             title = title === 'Brother' ? 'Half-brother' : title === 'Sister' ? 'Half-sister' : 'Half-sibling';
           }
+          let pattern = '';
+          if (typeof encodeKinshipPattern === 'function') {
+            pattern = encodeKinshipPattern(path, id => appState.persons[id] && appState.persons[id].sex) || '';
+          }
           return {
             title,
-            pathIds: path.map(s => s.id)
+            pathIds: path.map(s => s.id),
+            path,
+            pattern
           };
         }
 
@@ -7248,7 +7350,8 @@ import { configureSaveCore, LOG_CHECKPOINT_LIMIT, OFFLINE_SAVE_MESSAGE, appendCh
         const res = computeKinship(fromId, toId);
         if (res) {
           uiState.highlightedKinship = res;
-          document.getElementById('kinship-banner-text').textContent = `${getDisplayName(appState.persons[toId])} is your ${res.title}`;
+          uiState.kinshipBannerMode = 'your';
+          document.getElementById('kinship-banner-text').textContent = formatKinshipYourSentence(res, toId);
           document.getElementById('kinship-banner').classList.remove('hidden');
           renderAll();
         } else {
@@ -7312,7 +7415,7 @@ import { configureSaveCore, LOG_CHECKPOINT_LIMIT, OFFLINE_SAVE_MESSAGE, appendCh
         }
         const trail = res.pathIds.map(id => escapeHtml(getDisplayName(appState.persons[id]))).join(' → ');
         box.innerHTML = `
-          <div class="font-bold text-archival-indigo">${escapeHtml(getDisplayName(appState.persons[toId]))} is ${escapeHtml(res.title)} of ${escapeHtml(getDisplayName(appState.persons[fromId]))}</div>
+          <div class="font-bold text-archival-indigo">${escapeHtml(formatKinshipOfSentence(res, fromId, toId))}</div>
           <div class="text-[11px] text-slate-600 mt-1">${trail}</div>
         `;
       }
@@ -7325,7 +7428,8 @@ import { configureSaveCore, LOG_CHECKPOINT_LIMIT, OFFLINE_SAVE_MESSAGE, appendCh
         const res = computeKinship(fromId, toId);
         if (res) {
           uiState.highlightedKinship = res;
-          document.getElementById('kinship-banner-text').textContent = `${getDisplayName(appState.persons[toId])} is ${res.title} of ${getDisplayName(appState.persons[fromId])}`;
+          uiState.kinshipBannerMode = 'of';
+          document.getElementById('kinship-banner-text').textContent = formatKinshipOfSentence(res, fromId, toId);
           document.getElementById('kinship-banner').classList.remove('hidden');
           document.getElementById('modal-kinship').classList.add('hidden');
           renderAll();
@@ -8369,6 +8473,12 @@ import { configureSaveCore, LOG_CHECKPOINT_LIMIT, OFFLINE_SAVE_MESSAGE, appendCh
         parentRoleLabel,
         qualifyKinTitle,
         computeKinship,
+        encodeKinshipPattern,
+        formatKinshipOfSentence,
+        formatKinshipYourSentence,
+        formatKinshipInspectorLabel,
+        refreshKinshipBanner,
+        birthPartsOf,
         computeTreeLayout,
         isKinshipRouteViewActive,
         getRoutePersonIds,
