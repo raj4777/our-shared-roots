@@ -136,6 +136,82 @@ assert(migratedAuto.mode === 'light' && migratedAuto.stored === 'light', 'legacy
 const keptDark = await loadWithStored('dark');
 assert(keptDark.mode === 'dark' && keptDark.stored === 'dark', 'a saved dark choice is honoured: ' + JSON.stringify(keptDark));
 
+
+async function readTheme(target) {
+  return target.evaluate(() => {
+    const btn = document.getElementById('btn-theme-toggle');
+    const icon = [...btn.querySelectorAll('[data-theme-icon]')].find(el => !el.classList.contains('hidden'))?.getAttribute('data-theme-icon');
+    return {
+      theme: document.documentElement.getAttribute('data-theme'),
+      stored: localStorage.getItem('osr_theme_v1'),
+      mode: window.OSRTheme.getMode(),
+      pressed: btn.getAttribute('aria-pressed'),
+      icon,
+      oneListener: document.documentElement.getAttribute('data-theme-listener') === '1'
+    };
+  });
+}
+
+async function openClickPage(url, stored) {
+  const { page: p, errs: e } = await openPage(url, async (pg) => {
+    await pg.evaluateOnNewDocument((v) => {
+      try {
+        if (v == null) localStorage.removeItem('osr_theme_v1');
+        else localStorage.setItem('osr_theme_v1', v);
+      } catch (err) {}
+    }, stored);
+  });
+  await p.waitForFunction(() => window.OSRTheme && document.getElementById('btn-theme-toggle'), { timeout: 20000 });
+  errs.push(...e);
+  return p;
+}
+
+async function assertClickCycle(url, label) {
+  const p = await openClickPage(url, 'dark');
+  let s = await readTheme(p);
+  assert(s.theme === 'dark' && s.stored === 'dark' && s.oneListener, label + ' starts in saved dark with a single listener: ' + JSON.stringify(s));
+  await p.click('#btn-theme-toggle');
+  s = await readTheme(p);
+  assert(s.theme === 'light' && s.stored === 'light' && s.icon === 'light' && s.pressed === 'false', 'one click from saved dark takes ' + label + ' to light: ' + JSON.stringify(s));
+  await p.click('#btn-theme-toggle');
+  s = await readTheme(p);
+  assert(s.theme === 'dark' && s.stored === 'dark' && s.icon === 'dark' && s.pressed === 'true', 'a second click takes ' + label + ' back to dark: ' + JSON.stringify(s));
+  await p.close();
+}
+
+await assertClickCycle(`${origin}/index.html?test=1`, 'the tree page');
+await assertClickCycle(`${origin}/admin.html?test=1`, 'the admin page');
+
+const legacyPage = await openClickPage(`${origin}/index.html?test=1`, 'system');
+let legacy = await readTheme(legacyPage);
+assert(legacy.theme === 'light' && legacy.stored === 'light', 'legacy system starts migrated to light: ' + JSON.stringify(legacy));
+await legacyPage.click('#btn-theme-toggle');
+legacy = await readTheme(legacyPage);
+assert(legacy.theme === 'dark' && legacy.stored === 'dark', 'one click from a migrated legacy value goes to dark: ' + JSON.stringify(legacy));
+await legacyPage.click('#btn-theme-toggle');
+legacy = await readTheme(legacyPage);
+assert(legacy.theme === 'light' && legacy.stored === 'light', 'a second click from that dark state returns to light: ' + JSON.stringify(legacy));
+await legacyPage.close();
+
+const desyncPage = await openClickPage(`${origin}/index.html?test=1`, 'dark');
+await desyncPage.evaluate(() => { try { localStorage.setItem('osr_theme_v1', 'system'); } catch (err) {} });
+let desync = await readTheme(desyncPage);
+assert(desync.theme === 'dark' && desync.stored === 'system', 'desync fixture: applied dark, leftover system in storage: ' + JSON.stringify(desync));
+await desyncPage.click('#btn-theme-toggle');
+desync = await readTheme(desyncPage);
+assert(desync.theme === 'light' && desync.stored === 'light' && desync.icon === 'light' && desync.pressed === 'false', 'one click flips applied dark to light even when storage still held a legacy value: ' + JSON.stringify(desync));
+await desyncPage.close();
+
+const desyncAdmin = await openClickPage(`${origin}/admin.html?test=1`, 'dark');
+await desyncAdmin.evaluate(() => { try { localStorage.setItem('osr_theme_v1', 'light'); } catch (err) {} });
+let da = await readTheme(desyncAdmin);
+assert(da.theme === 'dark' && da.stored === 'light', 'admin desync fixture: applied dark, storage light: ' + JSON.stringify(da));
+await desyncAdmin.click('#btn-theme-toggle');
+da = await readTheme(desyncAdmin);
+assert(da.theme === 'light' && da.stored === 'light' && da.icon === 'light', 'one click flips applied admin dark to light despite stale storage: ' + JSON.stringify(da));
+await desyncAdmin.close();
+
+
 const adminPage = (await openPage(`${origin}/admin.html?test=1`)).page;
 adminPage.on('pageerror', e => errs.push('admin ' + String(e)));
 await adminPage.waitForFunction(() => window.OSRTheme, { timeout: 20000 });

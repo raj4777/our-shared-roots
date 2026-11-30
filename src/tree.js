@@ -4031,14 +4031,107 @@ import { configureSaveCore, LOG_CHECKPOINT_LIMIT, OFFLINE_SAVE_MESSAGE, appendCh
       return show;
     }
 
+    function isKinshipRouteViewActive() {
+      return !!(uiState.highlightedKinship && (uiState.highlightedKinship.pathIds || []).length);
+    }
+
+    // People shown in the kinship route view: the computed path, their spouses,
+    // and the parents of those people (so a married-in spouse's parents appear).
+    // Do not walk further (siblings, off-path descendants, deeper in-law ancestors),
+    // or off-path branches would stretch the route again.
+    function getRoutePersonIds(kin) {
+      const persons = appState.persons || {};
+      const out = new Set((kin && kin.pathIds || []).filter(id => persons[id]));
+      if (out.size === 0) return out;
+      const families = Object.values(appState.families || {});
+      const addSpousesOf = (ids) => {
+        families.forEach(f => {
+          const p1 = f.partner1Id, p2 = f.partner2Id;
+          if (!p1 || !p2 || !persons[p1] || !persons[p2]) return;
+          if (ids.has(p1) && !ids.has(p2)) ids.add(p2);
+          else if (ids.has(p2) && !ids.has(p1)) ids.add(p1);
+        });
+      };
+      const addParentsOf = (ids) => {
+        families.forEach(f => {
+          const hasChild = (f.children || []).some(c => c.personId && ids.has(c.personId));
+          if (!hasChild) return;
+          [f.partner1Id, f.partner2Id].forEach(pid => {
+            if (pid && persons[pid]) ids.add(pid);
+          });
+        });
+      };
+      addSpousesOf(out);
+      addParentsOf(out);
+      addSpousesOf(out);
+      return out;
+    }
+
+    // Generations on a kinship route follow the path from the common ancestor:
+    // a child is exactly one row below a parent, and a spouse shares the
+    // partner's row. In-laws attach around that, without pulling blood-path
+    // people to a deeper off-path branch. Unequal branch depths are kept.
+    function assignRouteGenerations(persons, families, pathIds) {
+      const gen = {};
+      const isSpousePair = (a, b) => families.some(f =>
+        (f.partner1Id === a && f.partner2Id === b) || (f.partner1Id === b && f.partner2Id === a)
+      );
+      const isParentOf = (parentId, childId) => families.some(f => {
+        if (f.partner1Id !== parentId && f.partner2Id !== parentId) return false;
+        return (f.children || []).some(c => c.personId === childId);
+      });
+      const path = (pathIds || []).filter(id => persons[id]);
+      if (path.length) {
+        gen[path[0]] = 0;
+        for (let i = 1; i < path.length; i++) {
+          const prev = path[i - 1], cur = path[i];
+          if (isSpousePair(prev, cur)) gen[cur] = gen[prev];
+          else if (isParentOf(prev, cur)) gen[cur] = gen[prev] + 1;
+          else if (isParentOf(cur, prev)) gen[cur] = gen[prev] - 1;
+          else gen[cur] = gen[prev];
+        }
+      }
+      let changed = true;
+      for (let guard = 0; changed && guard < 32; guard++) {
+        changed = false;
+        families.forEach(f => {
+          const p1 = f.partner1Id && persons[f.partner1Id] ? f.partner1Id : null;
+          const p2 = f.partner2Id && persons[f.partner2Id] ? f.partner2Id : null;
+          if (p1 && p2) {
+            if (gen[p1] != null && gen[p2] == null) { gen[p2] = gen[p1]; changed = true; }
+            else if (gen[p2] != null && gen[p1] == null) { gen[p1] = gen[p2]; changed = true; }
+          }
+          const kids = (f.children || []).map(c => c.personId).filter(id => persons[id]);
+          const assignedParents = [p1, p2].filter(id => id && gen[id] != null);
+          kids.forEach(kid => {
+            if (gen[kid] == null && assignedParents.length) {
+              gen[kid] = Math.max.apply(null, assignedParents.map(id => gen[id])) + 1;
+              changed = true;
+            }
+          });
+          const assignedKids = kids.filter(id => gen[id] != null);
+          if (assignedKids.length) {
+            const childG = Math.min.apply(null, assignedKids.map(id => gen[id]));
+            [p1, p2].forEach(pid => {
+              if (pid && gen[pid] == null) { gen[pid] = childG - 1; changed = true; }
+            });
+          }
+        });
+      }
+      Object.keys(persons).forEach(id => { if (gen[id] == null) gen[id] = 0; });
+      return gen;
+    }
+
     function getVisiblePersonIdsForLayout() {
+      if (isKinshipRouteViewActive()) {
+        const route = getRoutePersonIds(uiState.highlightedKinship);
+        if (route.size) return route;
+      }
       const base = getBaseVisiblePersonIds();
       if (!isFocusViewActive()) return base;
       const focusSet = computeFocusPersonSet(getFocusPersonId());
       const out = new Set();
       base.forEach(id => { if (focusSet.has(id)) out.add(id); });
-      // A highlighted kinship path is always shown in full.
-      (uiState.highlightedKinship?.pathIds || []).forEach(id => { if (appState.persons[id]) out.add(id); });
       if (out.size === 0) base.forEach(id => out.add(id));
       return out;
     }
@@ -4199,6 +4292,10 @@ import { configureSaveCore, LOG_CHECKPOINT_LIMIT, OFFLINE_SAVE_MESSAGE, appendCh
       }
 
       const gen = {};
+      if (isKinshipRouteViewActive()) {
+        const routeGen = assignRouteGenerations(persons, families, uiState.highlightedKinship.pathIds);
+        personIds.forEach(id => { gen[id] = routeGen[id] != null ? routeGen[id] : 0; });
+      } else {
       personIds.forEach(id => { gen[id] = 0; });
 
       for (let iter = 0; iter < personIds.length * 2 + 8; iter++) {
@@ -4240,6 +4337,7 @@ import { configureSaveCore, LOG_CHECKPOINT_LIMIT, OFFLINE_SAVE_MESSAGE, appendCh
           });
         });
         if (!changed) break;
+      }
       }
 
       const minG = Object.values(gen).reduce((m, v) => (v < m ? v : m), Infinity);
@@ -8271,6 +8369,10 @@ import { configureSaveCore, LOG_CHECKPOINT_LIMIT, OFFLINE_SAVE_MESSAGE, appendCh
         parentRoleLabel,
         qualifyKinTitle,
         computeKinship,
+        computeTreeLayout,
+        isKinshipRouteViewActive,
+        getRoutePersonIds,
+        assignRouteGenerations,
         sharedParentIds,
         unionsForPerson,
         applyUnionOrderSwap,

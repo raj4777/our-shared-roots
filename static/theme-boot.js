@@ -1,6 +1,8 @@
 /* Apply the saved color theme before first paint, and wire the header toggle.
    First visit is Light (normal mode). The device color scheme is ignored.
-   Legacy 'system'/'auto' (and any other unknown) values are migrated to light. */
+   Legacy 'system'/'auto' (and any other unknown) values are migrated to light.
+   The toggle always flips the theme currently applied on <html>, not a stale
+   saved value, and a single document-level listener handles the click. */
 (function (global) {
   var KEY = 'osr_theme_v1';
   var LABELS = {
@@ -34,6 +36,16 @@
     try { global.localStorage.setItem(KEY, normalize(mode)); } catch (e) {}
   }
 
+  // The visible theme is the one already applied on <html>, not whatever is
+  // still sitting in localStorage (which can lag or hold a legacy value).
+  function currentTheme() {
+    try {
+      var attr = document.documentElement.getAttribute('data-theme');
+      if (attr === 'dark' || attr === 'light') return attr;
+    } catch (e) {}
+    return safeGet();
+  }
+
   function apply(mode, opts) {
     var nextMode = normalize(mode);
     if (!opts || opts.persist !== false) safeSet(nextMode);
@@ -48,7 +60,7 @@
   }
 
   function syncButtons() {
-    var mode = safeGet();
+    var mode = currentTheme();
     var label = LABELS[mode] || LABELS.light;
     var next = mode === 'dark' ? 'light' : 'dark';
     var aria = label + '. Click to switch to ' + next + ' mode.';
@@ -66,16 +78,16 @@
   }
 
   function toggle() {
-    var next = safeGet() === 'dark' ? 'light' : 'dark';
+    var next = currentTheme() === 'dark' ? 'light' : 'dark';
     apply(next);
-    syncButtons();
     return next;
   }
 
   var api = {
     key: KEY,
-    getMode: safeGet,
-    resolved: function () { return safeGet(); },
+    getMode: currentTheme,
+    getStored: safeGet,
+    resolved: currentTheme,
     apply: apply,
     toggle: toggle,
     cycle: toggle,
@@ -86,13 +98,20 @@
   migrateStored();
   apply(safeGet(), { persist: false });
 
+  function bindToggle() {
+    if (document.documentElement.getAttribute('data-theme-listener') === '1') return;
+    document.documentElement.setAttribute('data-theme-listener', '1');
+    document.addEventListener('click', function (e) {
+      var t = e.target;
+      if (!t) return;
+      var btn = (t.closest && t.closest('#btn-theme-toggle')) || (t.id === 'btn-theme-toggle' ? t : null);
+      if (btn) toggle();
+    });
+  }
+
   function onReady() {
     syncButtons();
-    document.querySelectorAll('#btn-theme-toggle').forEach(function (btn) {
-      if (btn.getAttribute('data-theme-bound') === '1') return;
-      btn.setAttribute('data-theme-bound', '1');
-      btn.addEventListener('click', function () { toggle(); });
-    });
+    bindToggle();
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', onReady);
   else onReady();
