@@ -2125,6 +2125,100 @@ import { configureSaveCore, LOG_CHECKPOINT_LIMIT, OFFLINE_SAVE_MESSAGE, appendCh
     }
 
 
+    /* ---- Family-link tidy -------------------------------------------------
+     * Two leftovers make a person look unrelated to their own half-sibling:
+     *  - an unedited "Partner" placeholder (made by +Spouse and never renamed), and
+     *  - a child left on a one-parent family while the real couple's union has no
+     *    children (for example after the duplicate parent was removed).
+     * planFamilyLinkTidy only reads; applyFamilyLinkTidy changes a state copy. */
+    function isUneditedPartnerPlaceholder(state, pid) {
+      const p = state && state.persons && state.persons[pid];
+      if (!p || p.given !== 'Partner' || state.centralPersonId === pid) return false;
+      const empty = (v) => v == null || v === '' || (Array.isArray(v) && !v.length)
+        || (typeof v === 'object' && !Array.isArray(v) && !Object.keys(v).length);
+      const fields = ['givenMr', 'nickname', 'nicknameMr', 'prefix', 'suffix', 'village', 'bio', 'photoUrl', 'emails', 'media', 'events', 'assertions', 'customTags'];
+      if (!fields.every(f => empty(p[f]))) return false;
+      return !((state.accessControl && state.accessControl.permissions) || []).some(pm => pm && pm.personId === pid);
+    }
+
+    function planFamilyLinkTidy(state) {
+      const st = state || appState;
+      const persons = st.persons || {};
+      const fams = st.families || {};
+      const real = (id) => Boolean(id && persons[id] && !isUneditedPartnerPlaceholder(st, id));
+      const other = (f, id) => (f.partner1Id === id ? f.partner2Id : f.partner1Id);
+      const moves = [];
+      Object.values(fams).forEach(f => {
+        if (!f || !(f.children || []).length) return;
+        const keep = [f.partner1Id, f.partner2Id].filter(real);
+        if (keep.length !== 1) return;
+        const x = keep[0];
+        const unions = Object.values(fams).filter(u => u && u.id !== f.id && !(u.children || []).length
+          && (u.partner1Id === x || u.partner2Id === x) && real(other(u, x)));
+        const spouses = [...new Set(unions.map(u => other(u, x)))];
+        if (spouses.length !== 1) return;
+        moves.push({ from: f.id, to: unions[0].id, parentId: x, spouseId: spouses[0], kids: f.children.length });
+      });
+      // A placeholder is removable when nothing but childless unions refer to it,
+      // once the planned moves have emptied the one-parent families.
+      const movedFrom = new Set(moves.map(m => m.from));
+      const placeholders = Object.keys(persons).filter(id => isUneditedPartnerPlaceholder(st, id)
+        && Object.values(fams).every(f => !f || (f.partner1Id !== id && f.partner2Id !== id)
+          || !(f.children || []).length || movedFrom.has(f.id)));
+      return { moves, placeholders };
+    }
+
+    function applyFamilyLinkTidy(state) {
+      const plan = planFamilyLinkTidy(state);
+      plan.moves.forEach(m => {
+        const from = state.families[m.from];
+        const to = state.families[m.to];
+        if (!from || !to) return;
+        to.children = to.children || [];
+        (from.children || []).forEach(c => {
+          const id = c && (c.personId || c);
+          if (!to.children.some(t => (t && (t.personId || t)) === id)) to.children.push(c);
+        });
+        ['marriageDate', 'marriagePlace'].forEach(k => { if (!to[k] && from[k]) to[k] = from[k]; });
+        delete state.families[m.from];
+      });
+      plan.placeholders.forEach(id => {
+        delete state.persons[id];
+        Object.keys(state.families).forEach(fid => {
+          const f = state.families[fid];
+          if (f.partner1Id === id) f.partner1Id = null;
+          if (f.partner2Id === id) f.partner2Id = null;
+          if (!(f.children || []).length && !(f.partner1Id && f.partner2Id)) delete state.families[fid];
+        });
+      });
+      return plan;
+    }
+
+    function describeFamilyLinkTidy(plan, state) {
+      const st = state || appState;
+      const nm = (id) => (st.persons[id] ? getDisplayName(st.persons[id]) : 'someone');
+      const lines = [];
+      plan.moves.forEach(m => lines.push(`- Put ${m.kids === 1 ? 'the child' : m.kids + ' children'} of ${nm(m.parentId)} under the union with ${nm(m.spouseId)}, so both parents are linked.`));
+      plan.placeholders.forEach(id => lines.push(`- Remove the empty placeholder "${nm(id)}".`));
+      return lines;
+    }
+
+    function runFamilyLinkTidy() {
+      if (!canRunMergeTool()) {
+        showToast('Sign in with an Editor or Admin account to tidy family links.');
+        return;
+      }
+      const plan = planFamilyLinkTidy(appState);
+      if (!plan.moves.length && !plan.placeholders.length) {
+        showToast('No empty placeholders or one-parent unions found.');
+        return;
+      }
+      const text = 'Tidy family links?\n\n' + describeFamilyLinkTidy(plan).join('\n') + '\n\nYou can undo this right after with Ctrl+Z.';
+      if (!window.confirm(text)) return;
+      commitMutation('Tidied family links', (s) => { applyFamilyLinkTidy(s); }, 'Tree Data');
+      renderAll();
+    }
+
     let mergeCompareState = null;
 
     function canRunMergeTool() {
@@ -6869,6 +6963,7 @@ import { configureSaveCore, LOG_CHECKPOINT_LIMIT, OFFLINE_SAVE_MESSAGE, appendCh
           const target = appState.persons[toId];
           const sex = target?.sex || 'U';
           let title = 'Extended Relative';
+          let stepSibling = false;
 
           if (dirs.length === 1 && dirs[0] === 'spouse') {
             title = sex === 'F' ? 'Wife' : sex === 'M' ? 'Husband' : 'Spouse';
@@ -6899,18 +6994,26 @@ import { configureSaveCore, LOG_CHECKPOINT_LIMIT, OFFLINE_SAVE_MESSAGE, appendCh
                 const ord = ['1st', '2nd', '3rd', '4th', '5th'][deg - 1] || `${deg}th`;
                 title = `${ord} Cousin${rem > 0 ? ` (${rem}x removed)` : ''}`;
               }
+            } else if (dirs.length === 3 && dirs[0] === 'up' && dirs[1] === 'spouse' && dirs[2] === 'down') {
+              // A parent's spouse's child who is not also the parent's child: step-sibling.
+              // (A shared parent is a 2-step path, so it always wins over this one.)
+              stepSibling = true;
+              title = sex === 'F' ? 'Stepsister' : sex === 'M' ? 'Stepbrother' : 'Stepsibling';
             } else if (dirs.includes('spouse')) {
               title = 'In-Law / Spouse Relative';
             }
           }
 
-          title = qualifyKinTitle(title, pcLinks);
+          if (!stepSibling) title = qualifyKinTitle(title, pcLinks);
           if ((title === 'Brother' || title === 'Sister' || title === 'Sibling') && sharedParentIds(fromId, toId).length === 1) {
             title = title === 'Brother' ? 'Half-brother' : title === 'Sister' ? 'Half-sister' : 'Half-sibling';
           }
           let pattern = '';
           if (typeof encodeKinshipPattern === 'function') {
-            pattern = encodeKinshipPattern(path, id => appState.persons[id] && appState.persons[id].sex) || '';
+            // A step-sibling reads like a sibling in Marathi (सावत्र भाऊ / बहीण), not as the
+            // parent's spouse's child, so encode it as the sibling path.
+            const patternPath = stepSibling ? [path[0], path[1], { id: path[3].id, dir: 'down' }] : path;
+            pattern = encodeKinshipPattern(patternPath, id => appState.persons[id] && appState.persons[id].sex) || '';
           }
           return {
             title,
@@ -6920,7 +7023,8 @@ import { configureSaveCore, LOG_CHECKPOINT_LIMIT, OFFLINE_SAVE_MESSAGE, appendCh
           };
         }
 
-        const edges = (adj[curr.id] || []).slice().sort((a, b) => linkRank(a.linkage) - linkRank(b.linkage));
+        const edgeRank = (e) => linkRank(e.linkage) * 2 + (e.dir === 'spouse' ? 1 : 0);
+        const edges = (adj[curr.id] || []).slice().sort((a, b) => edgeRank(a) - edgeRank(b));
         for (const edge of edges) {
           if (!visited.has(edge.to)) {
             visited.add(edge.to);
@@ -7770,6 +7874,7 @@ import { configureSaveCore, LOG_CHECKPOINT_LIMIT, OFFLINE_SAVE_MESSAGE, appendCh
       document.getElementById('btn-print-tree')?.addEventListener('click', openPrint);
       document.getElementById('btn-print-tree-menu')?.addEventListener('click', openPrint);
       document.getElementById('btn-merge-duplicates-menu')?.addEventListener('click', () => openMergeDuplicatesDialog());
+      document.getElementById('btn-tidy-links-menu')?.addEventListener('click', () => runFamilyLinkTidy());
       bindMergeDuplicatesUi();
       document.getElementById('btn-print-branch')?.addEventListener('click', () => printTreeView('branch'));
       document.getElementById('btn-print-full')?.addEventListener('click', () => printTreeView('full'));
@@ -8752,6 +8857,9 @@ import { configureSaveCore, LOG_CHECKPOINT_LIMIT, OFFLINE_SAVE_MESSAGE, appendCh
         commitMutation,
         findDuplicatePairs,
         mergePeopleIntoState,
+        planFamilyLinkTidy,
+        applyFamilyLinkTidy,
+        runFamilyLinkTidy,
         openMergeDuplicatesDialog,
         compressImageBlob,
         collectInlinePhotos,
