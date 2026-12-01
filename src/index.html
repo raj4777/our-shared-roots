@@ -468,6 +468,29 @@
         pointer-events: auto;
       }
     }
+    #btn-go-to-me .me-shortcut-tip {
+      pointer-events: none;
+      position: absolute;
+      left: 50%;
+      bottom: calc(100% + 0.375rem);
+      transform: translateX(-50%);
+      white-space: nowrap;
+      border-radius: 0.375rem;
+      background: #1e293b;
+      color: #fff;
+      font-size: 10px;
+      font-weight: 600;
+      letter-spacing: 0.01em;
+      padding: 0.25rem 0.5rem;
+      opacity: 0;
+      box-shadow: 0 1px 2px rgb(15 23 42 / 0.2);
+      transition: opacity 0.12s ease;
+      z-index: 30;
+    }
+    #btn-go-to-me:hover .me-shortcut-tip,
+    #btn-go-to-me:focus-visible .me-shortcut-tip {
+      opacity: 1;
+    }
   </style>
 </head>
 <body class="font-sans select-none">
@@ -720,6 +743,10 @@
             <button id="btn-zoom-in" type="button" title="Zoom In" aria-label="Zoom in" class="px-2 py-1 rounded-lg hover:bg-parchment-100 transition">+</button>
             <div class="w-px h-4 bg-parchment-300 mx-0.5"></div>
             <button id="btn-fit-screen" type="button" title="Fit All Generations to Screen" class="px-2.5 py-1 rounded-lg hover:bg-parchment-100 text-archival-indigo font-semibold transition" data-i18n="fit">Fit</button>
+            <button id="btn-go-to-me" type="button" title="Go to me (H)" aria-label="Go to me (H)" aria-keyshortcuts="h" data-i18n="me" data-i18n-title="goToMe" data-i18n-aria="goToMe" class="relative shrink-0 px-2.5 py-1 rounded-lg hover:bg-parchment-100 text-archival-indigo font-semibold transition">
+              <span data-i18n-label>Me</span>
+              <span class="me-shortcut-tip" role="tooltip" data-i18n="goToMe">Go to me (H)</span>
+            </button>
             <div class="w-px h-4 bg-parchment-300 mx-0.5"></div>
             <button id="btn-toggle-full-tree" type="button" aria-pressed="false" title="Show every branch of the family tree" class="flex items-center gap-1 px-2.5 py-1.5 min-h-[32px] rounded-lg bg-archival-indigo/10 hover:bg-archival-indigo/20 text-archival-indigo font-semibold transition">
               <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>

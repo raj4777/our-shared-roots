@@ -172,6 +172,8 @@ import { configureSaveCore, LOG_CHECKPOINT_LIMIT, OFFLINE_SAVE_MESSAGE, appendCh
         cancel: 'Cancel',
         save: 'Save',
         fit: 'Fit',
+        me: 'Me',
+        goToMe: 'Go to me (H)',
         showFullTree: 'Show full tree',
         focusView: 'Focus view',
         settings: 'Settings',
@@ -215,6 +217,8 @@ import { configureSaveCore, LOG_CHECKPOINT_LIMIT, OFFLINE_SAVE_MESSAGE, appendCh
         cancel: 'रद्द करें',
         save: 'सहेजें',
         fit: 'फ़िट',
+        me: 'मैं',
+        goToMe: 'मुझ पर जाएँ (H)',
         showFullTree: 'पूरा वृक्ष दिखाएँ',
         focusView: 'शाखा दृश्य',
         settings: 'सेटिंग्स',
@@ -258,6 +262,8 @@ import { configureSaveCore, LOG_CHECKPOINT_LIMIT, OFFLINE_SAVE_MESSAGE, appendCh
         cancel: 'रद्द करा',
         save: 'जतन करा',
         fit: 'फिट',
+        me: 'मी',
+        goToMe: 'माझ्याकडे जा (H)',
         showFullTree: 'संपूर्ण वृक्ष दाखवा',
         focusView: 'शाखा दृश्य',
         settings: 'सेटिंग्ज',
@@ -5661,6 +5667,38 @@ import { configureSaveCore, LOG_CHECKPOINT_LIMIT, OFFLINE_SAVE_MESSAGE, appendCh
       }
     }
 
+    function isTypingOrEditableTarget(el) {
+      if (!el || el === document.body || el === document.documentElement) return false;
+      const tag = el.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return true;
+      if (el.isContentEditable) return true;
+      return typeof el.closest === 'function' && !!el.closest('[contenteditable]:not([contenteditable="false"])');
+    }
+
+    function isModalOrDialogOpen() {
+      const nodes = document.querySelectorAll('dialog[open], [aria-modal="true"], [role="dialog"], [role="alertdialog"], #modal-google-auth, #modal-dialog, #modal-kinship, #print-tree-modal, #merge-duplicates-modal, #modal-quick-edit');
+      for (const el of nodes) {
+        if (el.getAttribute('aria-modal') === 'false') continue;
+        if (typeof HTMLDialogElement !== 'undefined' && el instanceof HTMLDialogElement && !el.open) continue;
+        let hidden = false;
+        for (let n = el; n && n !== document.documentElement; n = n.parentElement) {
+          if (n.classList && n.classList.contains('hidden')) { hidden = true; break; }
+        }
+        if (hidden) continue;
+        const style = window.getComputedStyle(el);
+        if (style.display === 'none' || style.visibility === 'hidden') continue;
+        return true;
+      }
+      return false;
+    }
+
+    function goToCentralPerson() {
+      const mainId = resolveCentralPersonIdForUser() || appState.centralPersonId;
+      if (mainId && uiState.focusMode) setFocusPerson(mainId);
+      else if (mainId) centerOnPerson(mainId, true);
+      return mainId || null;
+    }
+
     function renderAccessibleOutline(generations) {
       const container = document.getElementById('outline-list-container');
       const persons = Object.values(appState.persons);
@@ -7426,9 +7464,7 @@ import { configureSaveCore, LOG_CHECKPOINT_LIMIT, OFFLINE_SAVE_MESSAGE, appendCh
         });
       });
       document.getElementById('btn-center-on-main')?.addEventListener('click', () => {
-        const mainId = resolveCentralPersonIdForUser() || appState.centralPersonId;
-        if (mainId && uiState.focusMode) setFocusPerson(mainId);
-        else if (mainId) centerOnPerson(mainId, true);
+        goToCentralPerson();
         document.getElementById('popover-gen-depth').classList.add('hidden');
       });
 
@@ -7869,6 +7905,15 @@ import { configureSaveCore, LOG_CHECKPOINT_LIMIT, OFFLINE_SAVE_MESSAGE, appendCh
         zoomAt(rect.width / 2, rect.height / 2, 1);
       });
       document.getElementById('btn-fit-screen')?.addEventListener('click', fitTreeToScreen);
+      document.getElementById('btn-go-to-me')?.addEventListener('click', goToCentralPerson);
+      document.addEventListener('keydown', (e) => {
+        if (e.key !== 'h' && e.key !== 'H') return;
+        if (e.ctrlKey || e.metaKey || e.altKey) return;
+        if (isTypingOrEditableTarget(e.target) || isTypingOrEditableTarget(document.activeElement)) return;
+        if (isModalOrDialogOpen()) return;
+        e.preventDefault();
+        goToCentralPerson();
+      });
       document.getElementById('btn-toggle-full-tree')?.addEventListener('click', () => setFullTreeMode(uiState.focusMode));
       const openPrint = () => openPrintTreeDialog();
       document.getElementById('btn-print-tree')?.addEventListener('click', openPrint);
@@ -8822,6 +8867,8 @@ import { configureSaveCore, LOG_CHECKPOINT_LIMIT, OFFLINE_SAVE_MESSAGE, appendCh
         setView(mode) { uiState.viewMode = mode; renderAll(); },
         setZoom(z) { uiState.zoom = z; applyCanvasTransform(); },
         fitTreeToScreen,
+        goToCentralPerson,
+        centerOnPerson,
         measureCanvasRender,
         invalidateTreeLayoutCache,
         normalizeLinkage,
