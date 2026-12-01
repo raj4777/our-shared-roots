@@ -120,7 +120,8 @@ const ALT_ATTEMAMA = [
   { term: 'मामा', oblique: 'मामां', romanTerm: 'mama', romanOblique: 'maman' },
   { term: 'आतोबा', oblique: 'आतोबां', romanTerm: 'atoba', romanOblique: 'atoban' }
 ];
-const ALT_MAVASA = [{ term: 'काका', oblique: 'काकां', romanTerm: 'kaka', romanOblique: 'kakan' }];
+const ALT_MAVASA = [{ term: 'मावसा', oblique: 'मावसां', romanTerm: 'mavsa', romanOblique: 'mavsan' }];
+const ALT_CHULAT_MAVASA = [{ term: 'चुलत मावसा', oblique: 'चुलत मावसां', romanTerm: 'chulat mavsa', romanOblique: 'chulat mavsan' }];
 const ALT_PUTANA = [{ term: 'भाचा', oblique: 'भाच्या', romanTerm: 'bhacha', romanOblique: 'bhachya' }];
 const ALT_PUTANI = [{ term: 'भाची', oblique: 'भाची', romanTerm: 'bhachi', romanOblique: 'bhachi' }];
 
@@ -165,7 +166,7 @@ function generatedLinealTerms() {
   return rows;
 }
 
-// Terms follow the user's review (t172u–t174u). His wording wins.
+// Terms follow the user's review (t172u–t174u, and चुलत terms from t207u–t210u). His wording wins.
 const MANUAL_TERMS = [
   // Parents
   term({ pattern: 'F', term: 'वडील', oblique: 'वडिलां', romanTerm: 'vadil', romanOblique: 'vadilan', gender: 'M', gen: 1, respectful: true, english: 'father' }),
@@ -199,7 +200,17 @@ const MANUAL_TERMS = [
   term({ pattern: 'M.B', term: 'मामा', oblique: 'मामां', romanTerm: 'mama', romanOblique: 'maman', gender: 'M', gen: 1, respectful: true, english: "mother's brother (maternal uncle)" }),
   term({ pattern: 'M.B.W', term: 'मामी', oblique: 'मामी', romanTerm: 'mami', romanOblique: 'mami', gender: 'F', gen: 1, respectful: true, english: "mother's brother's wife" }),
   term({ pattern: 'M.Z', term: 'मावशी', oblique: 'मावशी', romanTerm: 'mavashi', romanOblique: 'mavashi', gender: 'F', gen: 1, respectful: true, english: "mother's sister (maternal aunt)" }),
-  term({ pattern: 'M.Z.H', term: 'मावसा', oblique: 'मावसां', romanTerm: 'mavasa', romanOblique: 'mavasan', gender: 'M', gen: 1, respectful: true, english: "mother's sister's husband", alts: ALT_MAVASA }),
+  term({ pattern: 'M.Z.H', term: 'काका (मावसा)', oblique: 'काकां (मावसां)', romanTerm: 'kaka (mavsa)', romanOblique: 'kakan (mavsan)', gender: 'M', gen: 1, respectful: true, english: "mother's sister's husband", alts: ALT_MAVASA }),
+
+  // Parents' cousins (चुलत) and their spouses
+  term({ pattern: 'F.F.B.S', term: 'चुलत काका', oblique: 'चुलत काकां', romanTerm: 'chulat kaka', romanOblique: 'chulat kakan', gender: 'M', gen: 1, respectful: true, english: "father's father's brother's son (father's paternal cousin)" }),
+  term({ pattern: 'F.F.B.S.W', term: 'चुलत काकू', oblique: 'चुलत काकू', romanTerm: 'chulat kaku', romanOblique: 'chulat kaku', gender: 'F', gen: 1, respectful: true, english: "father's father's brother's son's wife" }),
+  term({ pattern: 'F.F.B.D', term: 'चुलत आत्या', oblique: 'चुलत आत्या', romanTerm: 'chulat atya', romanOblique: 'chulat atya', gender: 'F', gen: 1, respectful: true, english: "father's father's brother's daughter (father's paternal cousin)" }),
+  term({ pattern: 'F.F.B.D.H', term: 'चुलत आत्तेमामा', oblique: 'चुलत आत्तेमामां', romanTerm: 'chulat attemama', romanOblique: 'chulat attemaman', gender: 'M', gen: 1, respectful: true, english: "father's father's brother's daughter's husband", alts: ALT_ATTEMAMA }),
+  term({ pattern: 'M.F.B.S', term: 'चुलत मामा', oblique: 'चुलत मामां', romanTerm: 'chulat mama', romanOblique: 'chulat maman', gender: 'M', gen: 1, respectful: true, english: "mother's father's brother's son (mother's paternal cousin)" }),
+  term({ pattern: 'M.F.B.S.W', term: 'चुलत मामी', oblique: 'चुलत मामी', romanTerm: 'chulat mami', romanOblique: 'chulat mami', gender: 'F', gen: 1, respectful: true, english: "mother's father's brother's son's wife" }),
+  term({ pattern: 'M.F.B.D', term: 'चुलत मावशी', oblique: 'चुलत मावशी', romanTerm: 'chulat mavashi', romanOblique: 'chulat mavashi', gender: 'F', gen: 1, respectful: true, english: "mother's father's brother's daughter (mother's paternal cousin)" }),
+  term({ pattern: 'M.F.B.D.H', term: 'चुलत काका (चुलत मावसा)', oblique: 'चुलत काकां (चुलत मावसां)', romanTerm: 'chulat kaka (chulat mavsa)', romanOblique: 'chulat kakan (chulat mavsan)', gender: 'M', gen: 1, respectful: true, english: "mother's father's brother's daughter's husband", alts: ALT_CHULAT_MAVASA }),
 
   // Siblings
   term({ pattern: 'B', term: 'भाऊ', oblique: 'भावा', romanTerm: 'bhau', romanOblique: 'bhava', gender: 'M', gen: 0, english: 'brother' }),
@@ -229,6 +240,12 @@ const MANUAL_TERMS = [
   term({ pattern: 'M.Z.S', term: 'मावस भाऊ', oblique: 'मावस भावा', romanTerm: 'mavas bhau', romanOblique: 'mavas bhava', gender: 'M', gen: 0, english: "mother's sister's son" }),
   term({ pattern: 'M.Z.D', term: 'मावस बहीण', oblique: 'मावस बहिणी', romanTerm: 'mavas bahin', romanOblique: 'mavas bahini', gender: 'F', gen: 0, english: "mother's sister's daughter" }),
 
+  // Children of paternal चुलत cousins
+  term({ pattern: 'F.B.S.S', term: 'चुलत पुतणा', oblique: 'चुलत पुतण्या', romanTerm: 'chulat putana', romanOblique: 'chulat putanya', gender: 'M', gen: -1, english: "father's brother's son's son (paternal cousin's son)", alts: ALT_PUTANA }),
+  term({ pattern: 'F.B.S.D', term: 'चुलत पुतणी', oblique: 'चुलत पुतणी', romanTerm: 'chulat putani', romanOblique: 'chulat putani', gender: 'F', gen: -1, english: "father's brother's son's daughter (paternal cousin's daughter)", alts: ALT_PUTANI }),
+  term({ pattern: 'F.B.D.S', term: 'चुलत भाचा', oblique: 'चुलत भाच्या', romanTerm: 'chulat bhacha', romanOblique: 'chulat bhachya', gender: 'M', gen: -1, english: "father's brother's daughter's son (paternal cousin's son)" }),
+  term({ pattern: 'F.B.D.D', term: 'चुलत भाची', oblique: 'चुलत भाची', romanTerm: 'chulat bhachi', romanOblique: 'chulat bhachi', gender: 'F', gen: -1, english: "father's brother's daughter's daughter (paternal cousin's daughter)" }),
+
   // Spouse
   term({ pattern: 'H', term: 'नवरा', oblique: 'नवऱ्या', romanTerm: 'navra', romanOblique: 'navrya', gender: 'M', gen: 0, english: 'husband', alts: ALT_PATI }),
   term({ pattern: 'W', term: 'बायको', oblique: 'बायको', romanTerm: 'bayko', romanOblique: 'bayko', gender: 'F', gen: 0, english: 'wife', alts: ALT_PATNI }),
@@ -249,6 +266,15 @@ const MANUAL_TERMS = [
   term({ pattern: 'Z.H', term: 'मेव्हणा', oblique: 'मेव्हण्या', romanTerm: 'mevhana', romanOblique: 'mevhanya', gender: 'M', gen: 0, english: "sister's husband" }),
   term({ pattern: 'H.B.W', term: 'जाऊ', oblique: 'जाऊ', romanTerm: 'jau', romanOblique: 'jau', gender: 'F', gen: 0, english: "husband's brother's wife" }),
   term({ pattern: 'W.Z.H', term: 'साडू', oblique: 'साडू', romanTerm: 'sadu', romanOblique: 'sadu', gender: 'M', gen: 0, english: "wife's sister's husband" }),
+  term({ pattern: 'H.F.B', term: 'चुलत सासरे', oblique: 'चुलत सासऱ्यां', romanTerm: 'chulat sasre', romanOblique: 'chulat sasryan', gender: 'M', gen: 1, respectful: true, english: "husband's father's brother (husband's paternal uncle)" }),
+  term({ pattern: 'W.F.B', term: 'चुलत सासरे', oblique: 'चुलत सासऱ्यां', romanTerm: 'chulat sasre', romanOblique: 'chulat sasryan', gender: 'M', gen: 1, respectful: true, english: "wife's father's brother (wife's paternal uncle)" }),
+  term({ pattern: 'H.F.B.W', term: 'चुलत सासू', oblique: 'चुलत सासू', romanTerm: 'chulat sasu', romanOblique: 'chulat sasu', gender: 'F', gen: 1, respectful: true, english: "husband's father's brother's wife" }),
+  term({ pattern: 'W.F.B.W', term: 'चुलत सासू', oblique: 'चुलत सासू', romanTerm: 'chulat sasu', romanOblique: 'chulat sasu', gender: 'F', gen: 1, respectful: true, english: "wife's father's brother's wife" }),
+  term({ pattern: 'H.F.B.S', term: 'चुलत दीर', oblique: 'चुलत दिरा', romanTerm: 'chulat dir', romanOblique: 'chulat dira', gender: 'M', gen: 0, english: "husband's father's brother's son (husband's paternal cousin)" }),
+  term({ pattern: 'W.F.B.S', term: 'चुलत मेव्हणा', oblique: 'चुलत मेव्हण्या', romanTerm: 'chulat mevna', romanOblique: 'chulat mevnya', gender: 'M', gen: 0, english: "wife's father's brother's son (wife's paternal cousin)" }),
+  term({ pattern: 'W.F.B.D', term: 'चुलत मेव्हणी', oblique: 'चुलत मेव्हणी', romanTerm: 'chulat mevani', romanOblique: 'chulat mevani', gender: 'F', gen: 0, english: "wife's father's brother's daughter (wife's paternal cousin)" }),
+  term({ pattern: 'W.F.B.S.W', term: 'चुलत वहिनी', oblique: 'चुलत वहिनी', romanTerm: 'chulat vahini', romanOblique: 'chulat vahini', gender: 'F', gen: 0, english: "wife's father's brother's son's wife (wife's paternal cousin's wife)" }),
+  term({ pattern: 'H.F.B.D', term: 'चुलत नणंद', oblique: 'चुलत नणंदे', romanTerm: 'chulat nanand', romanOblique: 'chulat nanande', gender: 'F', gen: 0, english: "husband's father's brother's daughter (husband's paternal cousin)" }),
   term({ pattern: 'S.S.W', term: 'नातसून', oblique: 'नातसुने', romanTerm: 'natsun', romanOblique: 'natsune', gender: 'F', gen: -2, english: "son's son's wife" }),
   term({ pattern: 'D.S.W', term: 'नातसून', oblique: 'नातसुने', romanTerm: 'natsun', romanOblique: 'natsune', gender: 'F', gen: -2, english: "daughter's son's wife" }),
   term({ pattern: 'S.D.H', term: 'नातजावई', oblique: 'नातजावया', romanTerm: 'natjavai', romanOblique: 'natjavaya', gender: 'M', gen: -2, english: "son's daughter's husband" }),
@@ -696,6 +722,8 @@ export function renderMarathiKinTableMarkdown() {
   lines.push('Half- and step-relations take a `सावत्र` prefix (and adoptive a `दत्तक` prefix) on the base term, including relations through a `सवत` (husband’s other wife). `पती` / `पत्नी` are recorded as alternates; the UI uses `नवरा` / `बायको`. Brother’s wife is `वहिनी`, or `भावजय` when the reference person is female.');
   lines.push('');
   lines.push('Unmapped distant cousins are described from Y’s ancestor one generation closer than the top sibling, then that ancestor’s mapped cousin or sibling term, then child nouns (`मुलगा` / `मुलगी`, or `नातू` / `नात` when a grandchild leftover is natural). 2nd cousins start from the parent (`वडिलांच्या आत्ये बहिणीची मुलगी`, `वडिलांच्या चुलत भावाचा मुलगा`); 3rd cousins from the grandparent (`आजोबांच्या आत्ये बहिणीची नात`, or `आजींच्या` / `नानांच्या` / `नानींच्या` on the matching line); 4th from `पणजोबांच्या` / `पणजींच्या`; 5th from `खापरपणजोबांच्या` / `खापरपणजींच्या`. Removed cousins use the same peel. Do not describe these as a more distant ancestor’s grandchild (`आत्या आजींची नात`). Possessives follow Marathi agreement: `चा` / `ची` / `चे` agree with the following head noun (`चा` masculine singular, `ची` feminine, `चे` neuter, plural, or respectful masculine such as वडील / आजोबा); when the possessed noun is itself oblique because another possessive follows, the particle is `च्या` (वडिलांच्या भावाचा मुलगा, आईच्या बहिणीची मुलगी, आजोबांच्या आत्ये बहिणीची नात). The possessor is always oblique (वडिलां, आई, आजोबां, भावा, बहिणी, मुला, मुली, नातवा, नाती). In the sentence, Y’s name stands immediately before the particle (`X हा/ही Y चा/ची/चे {term} आहे`); if the term itself is a possessive chain, Y takes `च्या` (`Ellis Harbor ही Drew Harbor च्या वडिलांच्या आत्ये बहिणीची मुलगी आहे`, `Faye Harbor ही Drew Harbor च्या आजोबांच्या आत्ये बहिणीची नात आहे`).');
+  lines.push('');
+  lines.push('Parent’s cousins are mapped terms: `F.F.B.S` `चुलत काका`, `F.F.B.D` `चुलत आत्या`, `M.F.B.S` `चुलत मामा`, `M.F.B.D` `चुलत मावशी`, with spouses `चुलत काकू`, `चुलत मामी`, `काका (मावसा)` and `चुलत काका (चुलत मावसा)` (मावसा is shown in brackets in the displayed term), and `चुलत आत्तेमामा` (alts `मामा` / `आतोबा`, same scheme as `आत्तेमामा`). A paternal चुलत cousin’s child is `चुलत पुतणा` / `चुलत पुतणी` / `चुलत भाचा` / `चुलत भाची`. Spouse’s father’s brother is `चुलत सासरे` (`H.F.B`, `W.F.B`) and his wife `चुलत सासू`; husband’s paternal cousin is `चुलत दीर` / `चुलत नणंद`, and wife’s are `चुलत मेव्हणा` (`W.F.B.S`) and `चुलत मेव्हणी` (`W.F.B.D`); the मेव्हणा’s wife is `चुलत वहिनी` (`W.F.B.S.W`). Unmapped 2nd cousins such as `F.F.B.S.S` still use the parent-peel description (`वडिलांच्या चुलत भावाचा मुलगा`), not `चुलत काकाचा मुलगा`.');
   lines.push('');
   lines.push('`खापरपणजोबा` / `खापरपणजी` are written as one word (you also wrote `खापरपंजोबा` and `खापर पणजी`). They are used for every great-great-grandparent line, not only `आजोबांचे आजोबा` (`F.F.F.F`).');
   lines.push('');
