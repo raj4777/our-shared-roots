@@ -272,7 +272,7 @@ const MANUAL_TERMS = [
   term({ pattern: 'W.F.B.W', term: 'चुलत सासू', oblique: 'चुलत सासू', romanTerm: 'chulat sasu', romanOblique: 'chulat sasu', gender: 'F', gen: 1, respectful: true, english: "wife's father's brother's wife" }),
   term({ pattern: 'H.F.B.S', term: 'चुलत दीर', oblique: 'चुलत दिरा', romanTerm: 'chulat dir', romanOblique: 'chulat dira', gender: 'M', gen: 0, english: "husband's father's brother's son (husband's paternal cousin)" }),
   term({ pattern: 'W.F.B.S', term: 'चुलत मेव्हणा', oblique: 'चुलत मेव्हण्या', romanTerm: 'chulat mevna', romanOblique: 'chulat mevnya', gender: 'M', gen: 0, english: "wife's father's brother's son (wife's paternal cousin)" }),
-  term({ pattern: 'W.F.B.D', term: 'चुलत मेव्हणी', oblique: 'चुलत मेव्हणी', romanTerm: 'chulat mevani', romanOblique: 'chulat mevani', gender: 'F', gen: 0, english: "wife's father's brother's daughter (wife's paternal cousin)" }),
+  term({ pattern: 'W.F.B.D', term: 'चुलत वहिनी', oblique: 'चुलत वहिनी', romanTerm: 'chulat vahini', romanOblique: 'chulat vahini', gender: 'F', gen: 0, english: "wife's father's brother's daughter (wife's paternal cousin)" }),
   term({ pattern: 'W.F.B.S.W', term: 'चुलत वहिनी', oblique: 'चुलत वहिनी', romanTerm: 'chulat vahini', romanOblique: 'chulat vahini', gender: 'F', gen: 0, english: "wife's father's brother's son's wife (wife's paternal cousin's wife)" }),
   term({ pattern: 'H.F.B.D', term: 'चुलत नणंद', oblique: 'चुलत नणंदे', romanTerm: 'chulat nanand', romanOblique: 'chulat nanande', gender: 'F', gen: 0, english: "husband's father's brother's daughter (husband's paternal cousin)" }),
   term({ pattern: 'S.S.W', term: 'नातसून', oblique: 'नातसुने', romanTerm: 'natsun', romanOblique: 'natsune', gender: 'F', gen: -2, english: "son's son's wife" }),
@@ -472,17 +472,41 @@ function packViaAncestorCousin(letters) {
 }
 
 /**
+ * Prefer a mapped term plus child nouns when that term is closer than a
+ * grandparent (gen < 2). This lets 2nd cousins through a mapped parent’s
+ * cousin pack as चुलत आत्याची मुलगी / चुलत काकांचा मुलगा, without
+ * turning F.F.Z.D.D into आत्या आजींची नात (gen 2 heads are left to the peel).
+ */
+function packViaMappedTermPlusChildren(letters) {
+  if (letters.length < 2) return null;
+  for (let len = letters.length - 1; len >= 1; len -= 1) {
+    const prefix = letters.slice(0, len).join('.');
+    const row = lookupMarathiKinTerm(prefix);
+    if (!row || row.gen >= 2) continue;
+    const leftover = letters.slice(len);
+    if (!leftover.length || !leftover.every(isChildLetter)) continue;
+    const head = tokenInfo(prefix);
+    head.len = len;
+    return [head, ...packChildDescent(leftover)];
+  }
+  return null;
+}
+
+/**
  * Pack a kinship pattern into known terms, then a grammatical possessive chain.
- * Unmapped 2nd cousins use parent + parent's cousin + child
- * (वडिलांच्या आत्ये बहिणीची मुलगी); more distant cousins start from
- * grandfather / पणजोबा / खापरपणजोबा as appropriate, not a
- * grandparent-grandchild shortcut such as आत्या आजींची नात.
+ * 2nd cousins through a mapped parent’s cousin (चुलत काका / आत्या / मामा /
+ * मावशी) use that term plus a child noun. Other unmapped 2nd cousins use
+ * parent + parent's cousin + child (वडिलांच्या आत्ये बहिणीची मुलगी); more
+ * distant cousins start from grandfather / पणजोबा / खापरपणजोबा as
+ * appropriate, not a grandparent-grandchild shortcut such as आत्या आजींची नात.
  */
 export function packKnownKinTerms(pattern) {
   const letters = String(pattern || '').split('.').filter(Boolean);
   if (!letters.length) return [];
   const whole = letters.join('.');
   if (lookupMarathiKinTerm(whole)) return [tokenInfo(whole)];
+  const viaMapped = packViaMappedTermPlusChildren(letters);
+  if (viaMapped) return viaMapped;
   const viaAncestor = packViaAncestorCousin(letters);
   if (viaAncestor) return viaAncestor;
   return greedyPackLetters(letters);
@@ -721,9 +745,9 @@ export function renderMarathiKinTableMarkdown() {
   lines.push('');
   lines.push('Half- and step-relations take a `सावत्र` prefix (and adoptive a `दत्तक` prefix) on the base term, including relations through a `सवत` (husband’s other wife). `पती` / `पत्नी` are recorded as alternates; the UI uses `नवरा` / `बायको`. Brother’s wife is `वहिनी`, or `भावजय` when the reference person is female.');
   lines.push('');
-  lines.push('Unmapped distant cousins are described from Y’s ancestor one generation closer than the top sibling, then that ancestor’s mapped cousin or sibling term, then child nouns (`मुलगा` / `मुलगी`, or `नातू` / `नात` when a grandchild leftover is natural). 2nd cousins start from the parent (`वडिलांच्या आत्ये बहिणीची मुलगी`, `वडिलांच्या चुलत भावाचा मुलगा`); 3rd cousins from the grandparent (`आजोबांच्या आत्ये बहिणीची नात`, or `आजींच्या` / `नानांच्या` / `नानींच्या` on the matching line); 4th from `पणजोबांच्या` / `पणजींच्या`; 5th from `खापरपणजोबांच्या` / `खापरपणजींच्या`. Removed cousins use the same peel. Do not describe these as a more distant ancestor’s grandchild (`आत्या आजींची नात`). Possessives follow Marathi agreement: `चा` / `ची` / `चे` agree with the following head noun (`चा` masculine singular, `ची` feminine, `चे` neuter, plural, or respectful masculine such as वडील / आजोबा); when the possessed noun is itself oblique because another possessive follows, the particle is `च्या` (वडिलांच्या भावाचा मुलगा, आईच्या बहिणीची मुलगी, आजोबांच्या आत्ये बहिणीची नात). The possessor is always oblique (वडिलां, आई, आजोबां, भावा, बहिणी, मुला, मुली, नातवा, नाती). In the sentence, Y’s name stands immediately before the particle (`X हा/ही Y चा/ची/चे {term} आहे`); if the term itself is a possessive chain, Y takes `च्या` (`Ellis Harbor ही Drew Harbor च्या वडिलांच्या आत्ये बहिणीची मुलगी आहे`, `Faye Harbor ही Drew Harbor च्या आजोबांच्या आत्ये बहिणीची नात आहे`).');
+  lines.push('Unmapped distant cousins are described from Y’s ancestor one generation closer than the top sibling, then that ancestor’s mapped cousin or sibling term, then child nouns (`मुलगा` / `मुलगी`, or `नातू` / `नात` when a grandchild leftover is natural). 2nd cousins through a mapped parent’s cousin pack as that term plus a child noun (`चुलत आत्याची मुलगी`, `चुलत काकांचा मुलगा`, with काका/मामा in the respectful oblique `काकां`/`मामां`). Other 2nd cousins still start from the parent (`वडिलांच्या आत्ये बहिणीची मुलगी`); 3rd cousins from the grandparent (`आजोबांच्या आत्ये बहिणीची नात`, or `आजींच्या` / `नानांच्या` / `नानींच्या` on the matching line); 4th from `पणजोबांच्या` / `पणजींच्या`; 5th from `खापरपणजोबांच्या` / `खापरपणजींच्या`. Removed cousins use the same peel. Do not describe these as a more distant ancestor’s grandchild (`आत्या आजींची नात`). Possessives follow Marathi agreement: `चा` / `ची` / `चे` agree with the following head noun (`चा` masculine singular, `ची` feminine, `चे` neuter, plural, or respectful masculine such as वडील / आजोबा); when the possessed noun is itself oblique because another possessive follows, the particle is `च्या` (वडिलांच्या भावाचा मुलगा, आईच्या बहिणीची मुलगी, आजोबांच्या आत्ये बहिणीची नात). The possessor is always oblique (वडिलां, आई, आजोबां, भावा, बहिणी, मुला, मुली, नातवा, नाती). In the sentence, Y’s name stands immediately before the particle (`X हा/ही Y चा/ची/चे {term} आहे`); if the term itself is a possessive chain, Y takes `च्या` (`Ellis Harbor ही Drew Harbor च्या वडिलांच्या आत्ये बहिणीची मुलगी आहे`, `Faye Harbor ही Drew Harbor च्या आजोबांच्या आत्ये बहिणीची नात आहे`).');
   lines.push('');
-  lines.push('Parent’s cousins are mapped terms: `F.F.B.S` `चुलत काका`, `F.F.B.D` `चुलत आत्या`, `M.F.B.S` `चुलत मामा`, `M.F.B.D` `चुलत मावशी`, with spouses `चुलत काकू`, `चुलत मामी`, `काका (मावसा)` and `चुलत काका (चुलत मावसा)` (मावसा is shown in brackets in the displayed term), and `चुलत आत्तेमामा` (alts `मामा` / `आतोबा`, same scheme as `आत्तेमामा`). A paternal चुलत cousin’s child is `चुलत पुतणा` / `चुलत पुतणी` / `चुलत भाचा` / `चुलत भाची`. Spouse’s father’s brother is `चुलत सासरे` (`H.F.B`, `W.F.B`) and his wife `चुलत सासू`; husband’s paternal cousin is `चुलत दीर` / `चुलत नणंद`, and wife’s are `चुलत मेव्हणा` (`W.F.B.S`) and `चुलत मेव्हणी` (`W.F.B.D`); the मेव्हणा’s wife is `चुलत वहिनी` (`W.F.B.S.W`). Unmapped 2nd cousins such as `F.F.B.S.S` still use the parent-peel description (`वडिलांच्या चुलत भावाचा मुलगा`), not `चुलत काकाचा मुलगा`.');
+  lines.push('Parent’s cousins are mapped terms: `F.F.B.S` `चुलत काका`, `F.F.B.D` `चुलत आत्या`, `M.F.B.S` `चुलत मामा`, `M.F.B.D` `चुलत मावशी`, with spouses `चुलत काकू`, `चुलत मामी`, `काका (मावसा)` and `चुलत काका (चुलत मावसा)` (मावसा is shown in brackets in the displayed term), and `चुलत आत्तेमामा` (alts `मामा` / `आतोबा`, same scheme as `आत्तेमामा`). A paternal चुलत cousin’s child is `चुलत पुतणा` / `चुलत पुतणी` / `चुलत भाचा` / `चुलत भाची`. Spouse’s father’s brother is `चुलत सासरे` (`H.F.B`, `W.F.B`) and his wife `चुलत सासू`; husband’s paternal cousin is `चुलत दीर` / `चुलत नणंद`, and wife’s paternal cousins are `चुलत मेव्हणा` (`W.F.B.S`) and `चुलत वहिनी` (`W.F.B.D`); the मेव्हणा’s wife is also `चुलत वहिनी` (`W.F.B.S.W`). 2nd cousins through those parent’s-cousin terms pack as the term plus a child noun (`F.F.B.S.S` `चुलत काकांचा मुलगा`, `F.F.B.D.D` `चुलत आत्याची मुलगी`), not the older parent-peel (`वडिलांच्या चुलत भावाचा मुलगा`). आत्ये / मावस / मामे 2nd cousins and deeper lines still use the peel, and are not described as a grandparent’s grandchild (`आत्या आजींची नात`).');
   lines.push('');
   lines.push('`खापरपणजोबा` / `खापरपणजी` are written as one word (you also wrote `खापरपंजोबा` and `खापर पणजी`). They are used for every great-great-grandparent line, not only `आजोबांचे आजोबा` (`F.F.F.F`).');
   lines.push('');

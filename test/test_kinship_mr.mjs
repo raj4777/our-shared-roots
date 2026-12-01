@@ -112,8 +112,8 @@ expectMapped('W.F.B.W', 'चुलत सासू', 'चुलत सासू'
 expectMapped('H.F.B.S', 'चुलत दीर', 'चुलत दिरा', 'M', 0, false);
 expectMapped('W.F.B.S', 'चुलत मेव्हणा', 'चुलत मेव्हण्या', 'M', 0, false);
 assert(lookupMarathiKinTerm('W.F.B.S').romanTerm === 'chulat mevna' && lookupMarathiKinTerm('W.F.B.S').romanOblique === 'chulat mevnya', 'W.F.B.S roman is chulat mevna / chulat mevnya');
-expectMapped('W.F.B.D', 'चुलत मेव्हणी', 'चुलत मेव्हणी', 'F', 0, false);
-assert(lookupMarathiKinTerm('W.F.B.D').romanTerm === 'chulat mevani' && lookupMarathiKinTerm('W.F.B.D').romanOblique === 'chulat mevani', 'W.F.B.D roman is chulat mevani');
+expectMapped('W.F.B.D', 'चुलत वहिनी', 'चुलत वहिनी', 'F', 0, false);
+assert(lookupMarathiKinTerm('W.F.B.D').romanTerm === 'chulat vahini' && lookupMarathiKinTerm('W.F.B.D').romanOblique === 'chulat vahini', 'W.F.B.D roman is chulat vahini');
 expectMapped('W.F.B.S.W', 'चुलत वहिनी', 'चुलत वहिनी', 'F', 0, false);
 assert(lookupMarathiKinTerm('W.F.B.S.W').romanTerm === 'chulat vahini' && lookupMarathiKinTerm('W.F.B.S.W').romanOblique === 'chulat vahini', 'W.F.B.S.W roman is chulat vahini');
 expectMapped('H.F.B.D', 'चुलत नणंद', 'चुलत नणंदे', 'F', 0, false);
@@ -135,7 +135,7 @@ assert(formatMarathiKinshipSentence({ pattern: 'W.F.B', toName: 'Paul Shore', fr
 assert(formatMarathiKinshipSentence({ pattern: 'H.F.B.W', toName: 'Mary Shore', fromName: 'Sam Brook', toSex: 'F' }) === 'Mary Shore ही Sam Brook ची चुलत सासू आहे', 'sentence for चुलत सासू');
 assert(formatMarathiKinshipSentence({ pattern: 'H.F.B.S', toName: 'Simon Shore', fromName: 'Sam Brook', toSex: 'M' }) === 'Simon Shore हा Sam Brook चा चुलत दीर आहे', 'sentence for चुलत दीर');
 assert(formatMarathiKinshipSentence({ pattern: 'W.F.B.S', toName: 'Oscar Lane', fromName: 'Diana Brook', toSex: 'M' }) === 'Oscar Lane हा Diana Brook चा चुलत मेव्हणा आहे', 'sentence for wife’s चुलत मेव्हणा');
-assert(formatMarathiKinshipSentence({ pattern: 'W.F.B.D', toName: 'Nora Shore', fromName: 'Diana Brook', toSex: 'F' }) === 'Nora Shore ही Diana Brook ची चुलत मेव्हणी आहे', 'sentence for wife’s चुलत मेव्हणी');
+assert(formatMarathiKinshipSentence({ pattern: 'W.F.B.D', toName: 'Nora Shore', fromName: 'Diana Brook', toSex: 'F' }) === 'Nora Shore ही Diana Brook ची चुलत वहिनी आहे', 'sentence for wife’s paternal cousin चुलत वहिनी');
 assert(formatMarathiKinshipSentence({ pattern: 'W.F.B.S.W', toName: 'Jane Frost', fromName: 'Diana Brook', toSex: 'F' }) === 'Jane Frost ही Diana Brook ची चुलत वहिनी आहे', 'sentence for wife’s चुलत वहिनी');
 assert(formatMarathiKinshipSentence({ pattern: 'H.F.B.D', toName: 'Toni Shore', fromName: 'Sam Brook', toSex: 'F' }) === 'Toni Shore ही Sam Brook ची चुलत नणंद आहे', 'sentence for चुलत नणंद');
 assert(formatMarathiKinshipLabel({ pattern: 'F.F.B.S' }) === 'तुमचे चुलत काका', 'inspector label for चुलत काका');
@@ -265,7 +265,7 @@ assert(sent('S', 'Carl Brook', 'Sam Brook', 'M') === 'Carl Brook हा Sam Broo
 const cousinSent = sent('M.B.S', 'Yves Dale', 'Sam Brook', 'M');
 assert(cousinSent === 'Yves Dale हा Sam Brook चा मामे भाऊ आहे' && /Sam Brook चा मामे भाऊ/.test(cousinSent), 'Y’s name stands immediately before चा/ची/चे');
 const secondSent = formatMarathiKinshipSentence({ pattern: 'F.F.B.S.S', toName: 'Leo Brook', fromName: 'Sam Brook', toSex: 'M', englishTitle: '2nd Cousin' });
-assert(secondSent === 'Leo Brook हा Sam Brook च्या वडिलांच्या चुलत भावाचा मुलगा आहे', '2nd-cousin son via father’s चुलत भाऊ: ' + secondSent);
+assert(secondSent === 'Leo Brook हा Sam Brook च्या चुलत काकांचा मुलगा आहे', '2nd-cousin son via चुलत काका: ' + secondSent);
 assert(formatMarathiKinshipSentence({ pattern: 'F.F.Z.D.D', toName: 'Ellis Harbor', fromName: 'Drew Harbor', toSex: 'F', englishTitle: '2nd Cousin' }) === 'Ellis Harbor ही Drew Harbor च्या वडिलांच्या आत्ये बहिणीची मुलगी आहे', '2nd-cousin daughter via father’s आत्ये बहीण; Y takes च्या: Ellis Harbor ही Drew Harbor च्या वडिलांच्या आत्ये बहिणीची मुलगी आहे');
 assert(formatMarathiKinshipSentence({ pattern: 'F.F.F.Z.D.D.D', toName: 'Faye Harbor', fromName: 'Drew Harbor', toSex: 'F', englishTitle: '3rd Cousin' }) === 'Faye Harbor ही Drew Harbor च्या आजोबांच्या आत्ये बहिणीची नात आहे', '3rd-cousin daughter via grandfather’s आत्ये बहीण + नात; Y takes च्या: Faye Harbor ही Drew Harbor च्या आजोबांच्या आत्ये बहिणीची नात आहे');
 
@@ -280,9 +280,17 @@ assert(formatMarathiKinshipSentence({ pattern: 'F', toName: 'Arthur Brook', from
 assert(formatMarathiKinshipLabel({ pattern: 'F' }) === 'तुमचे वडील', 'inspector label for father is तुमचे वडील');
 assert(resolveMarathiKin({ pattern: 'B.W', fromSex: 'M' }).term === 'वहिनी', 'brother’s wife is वहिनी when ego is male');
 assert(resolveMarathiKin({ pattern: 'B.W', fromSex: 'F' }).term === 'भावजय' && resolveMarathiKin({ pattern: 'B.W', fromSex: 'F' }).oblique === 'भावजये', 'brother’s wife is भावजय when ego is female');
-assert(descriptiveMarathiChain('F.F.B.S.S') === 'वडिलांच्या चुलत भावाचा मुलगा', '2nd-cousin packing: वडिलांच्या चुलत भावाचा मुलगा');
+assert(descriptiveMarathiChain('F.F.B.S.S') === 'चुलत काकांचा मुलगा', '2nd-cousin packing through चुलत काका: चुलत काकांचा मुलगा');
 assert(descriptiveMarathiChain('F.F.Z.D.D') === 'वडिलांच्या आत्ये बहिणीची मुलगी', '2nd-cousin packing through father’s आत्ये बहीण: वडिलांच्या आत्ये बहिणीची मुलगी');
-assert(descriptiveMarathiChain('F.F.B.D.S') === 'वडिलांच्या चुलत बहिणीचा मुलगा', '2nd cousin through father’s चुलत बहीण: वडिलांच्या चुलत बहिणीचा मुलगा');
+assert(descriptiveMarathiChain('F.F.B.D.S') === 'चुलत आत्याचा मुलगा', '2nd cousin through चुलत आत्या: चुलत आत्याचा मुलगा');
+assert(descriptiveMarathiChain('F.F.B.D.D') === 'चुलत आत्याची मुलगी', '2nd cousin daughter through चुलत आत्या: चुलत आत्याची मुलगी');
+assert(descriptiveMarathiChain('F.F.B.S.D') === 'चुलत काकांची मुलगी', '2nd cousin daughter through चुलत काका uses respectful oblique काकां');
+assert(descriptiveMarathiChain('M.F.B.S.S') === 'चुलत मामांचा मुलगा', '2nd cousin through चुलत मामा');
+assert(descriptiveMarathiChain('M.F.B.S.D') === 'चुलत मामांची मुलगी', '2nd cousin daughter through चुलत मामा');
+assert(descriptiveMarathiChain('M.F.B.D.S') === 'चुलत मावशीचा मुलगा', '2nd cousin through चुलत मावशी');
+assert(descriptiveMarathiChain('M.F.B.D.D') === 'चुलत मावशीची मुलगी', '2nd cousin daughter through चुलत मावशी');
+assert(descriptiveMarathiChain('F.F.B.S.S.S') === 'चुलत काकांचा नातू', 'a further child of that 2nd cousin packs as चुलत काकांचा नातू');
+assert(descriptiveMarathiChain('F.F.B.D.D.D') === 'चुलत आत्याची नात', 'a further child of father’s चुलत आत्या packs as चुलत आत्याची नात');
 assert(descriptiveMarathiChain('F.M.B.S.S') === 'वडिलांच्या मामे भावाचा मुलगा', '2nd cousin through father’s मामे भाऊ');
 assert(descriptiveMarathiChain('M.M.Z.D.D') === 'आईच्या मावस बहिणीची मुलगी', '2nd cousin through mother’s मावस बहीण');
 assert(descriptiveMarathiChain('F.B.S.S') === 'चुलत पुतणा', 'a चुलत भाऊ’s son is the mapped term चुलत पुतणा');
@@ -651,7 +659,7 @@ assert(marathiUi.sis.of === `${n.sis} ही ${n.ego} ची लहान बह
 assert(marathiUi.sisNoDate.of === `${n.sisNoDate} ही ${n.ego} ची बहीण आहे`, 'sister with no birth date has no age prefix: ' + marathiUi.sisNoDate.of);
 assert(marathiUi.sisAbt.of === `${n.sisAbt} ही ${n.ego} ची बहीण आहे`, 'sister with ABT date has no age prefix: ' + marathiUi.sisAbt.of);
 assert(marathiUi.second.of.includes(' आहे') && !marathiUi.second.of.includes('undefined') && marathiUi.second.of.trim(), '2nd cousin fallback sentence is non-blank Marathi: ' + marathiUi.second.of);
-assert(marathiUi.second.of === `${n.second} हा ${n.ego} च्या वडिलांच्या चुलत बहिणीचा मुलगा आहे`, '2nd cousin banner uses parent + father’s चुलत बहीण + son: ' + marathiUi.second.of);
+assert(marathiUi.second.of === `${n.second} हा ${n.ego} च्या चुलत आत्याचा मुलगा आहे`, '2nd cousin banner packs through चुलत आत्या: ' + marathiUi.second.of);
 assert(marathiUi.third.of === `${n.third} ही ${n.ego} च्या आजोबांच्या आत्ये बहिणीची नात आहे`, '3rd cousin banner uses grandfather + आत्ये बहीण + नात: ' + marathiUi.third.of);
 assert(marathiUi.third.label === 'तुमच्या आजोबांच्या आत्ये बहिणीची नात', '3rd cousin inspector uses तुमच्या before the chain: ' + marathiUi.third.label);
 assert(marathiUi.third.title === '3rd Cousin', 'English 3rd Cousin title is unchanged in Marathi UI');
