@@ -55,7 +55,7 @@ for (const [pattern, expected] of Object.entries(samples)) {
 
 assert(MARATHI_KIN_TERMS.length >= 40, 'term table covers a broad core set: ' + MARATHI_KIN_TERMS.length);
 const patterns = new Set(MARATHI_KIN_TERMS.map(r => r.pattern));
-for (const need of ['F', 'M', 'F.F', 'F.M', 'M.F', 'M.M', 'F.F.F', 'F.F.F.F', 'F.B', 'F.B.W', 'F.Z', 'F.Z.H', 'M.B', 'M.B.W', 'M.Z', 'M.Z.H', 'B', 'Z', 'S', 'D', 'S.S', 'D.S', 'S.D', 'D.D', 'B.S', 'B.D', 'Z.S', 'Z.D', 'F.B.S', 'F.B.D', 'F.Z.S', 'F.Z.D', 'M.B.S', 'M.B.D', 'M.Z.S', 'M.Z.D', 'H', 'W', 'H.W', 'H.F', 'W.F', 'H.M', 'W.M', 'S.W', 'D.H', 'H.B', 'H.Z', 'W.B', 'W.Z', 'B.W', 'Z.H', 'H.B.W', 'W.Z.H', 'S.S.W', 'D.S.W', 'S.D.H', 'D.D.H', 'S.W.F', 'D.H.F', 'S.W.M', 'D.H.M', 'F.F.B', 'F.F.B.W', 'F.M.B', 'F.M.B.W', 'F.M.Z', 'F.M.Z.H', 'F.F.Z', 'F.F.Z.H', 'M.F.Z', 'M.F.Z.H', 'M.F.B', 'M.F.B.W', 'F.F.B.S', 'F.F.B.S.W', 'F.F.B.D', 'F.F.B.D.H', 'M.F.B.S', 'M.F.B.S.W', 'M.F.B.D', 'M.F.B.D.H', 'F.B.S.S', 'F.B.S.D', 'F.B.D.S', 'F.B.D.D', 'H.F.B', 'W.F.B', 'H.F.B.W', 'W.F.B.W', 'H.F.B.S', 'W.F.B.S', 'W.F.B.D', 'W.F.B.S.W', 'H.F.B.D']) {
+for (const need of ['F', 'M', 'F.F', 'F.M', 'M.F', 'M.M', 'F.F.F', 'F.F.F.F', 'F.B', 'F.B.W', 'F.Z', 'F.Z.H', 'M.B', 'M.B.W', 'M.Z', 'M.Z.H', 'B', 'Z', 'S', 'D', 'S.S', 'D.S', 'S.D', 'D.D', 'B.S', 'B.D', 'Z.S', 'Z.D', 'F.B.S', 'F.B.D', 'F.Z.S', 'F.Z.D', 'M.B.S', 'M.B.D', 'M.Z.S', 'M.Z.D', 'H', 'W', 'H.W', 'H.F', 'W.F', 'H.M', 'W.M', 'S.W', 'D.H', 'H.B', 'H.Z', 'W.B', 'W.Z', 'B.W', 'Z.H', 'H.B.W', 'W.Z.H', 'S.S.W', 'D.S.W', 'S.D.H', 'D.D.H', 'S.W.F', 'D.H.F', 'S.W.M', 'D.H.M', 'F.F.B', 'F.F.B.W', 'F.M.B', 'F.M.B.W', 'F.M.Z', 'F.M.Z.H', 'F.F.Z', 'F.F.Z.H', 'M.F.Z', 'M.F.Z.H', 'M.F.B', 'M.F.B.W', 'F.F.B.S', 'F.F.B.S.W', 'F.F.B.D', 'F.F.B.D.H', 'M.F.B.S', 'M.F.B.S.W', 'M.F.B.D', 'M.F.B.D.H', 'F.B.S.S', 'F.B.S.D', 'F.B.D.S', 'F.B.D.D', 'H.F.B', 'W.F.B', 'H.F.B.W', 'W.F.B.W', 'H.F.B.S', 'W.F.B.S', 'W.F.B.D', 'W.F.B.S.W', 'H.F.B.D', 'W.F.Z.S', 'W.F.Z.D', 'W.M.B.S', 'W.M.B.D', 'W.M.Z.S', 'W.M.Z.D', 'H.F.Z.S', 'H.F.Z.D', 'H.M.B.S', 'H.M.B.D', 'H.M.Z.S', 'H.M.Z.D']) {
   assert(patterns.has(need), 'table includes ' + need);
 }
 assert(!patterns.has('W.B.W'), 'wife’s brother’s wife is not given a dedicated term');
@@ -142,6 +142,56 @@ assert(formatMarathiKinshipLabel({ pattern: 'F.F.B.S' }) === 'तुमचे �
 assert(formatMarathiKinshipLabel({ pattern: 'M.F.B.D.H' }) === 'तुमचे चुलत काका (चुलत मावसा)', 'inspector label shows चुलत काका (चुलत मावसा)');
 assert(formatMarathiKinshipSentence({ pattern: 'M.Z.H', toName: 'Neil Shaw', fromName: 'Sam Brook', toSex: 'M' }) === 'Neil Shaw हा Sam Brook चे काका (मावसा) आहे', 'sentence for मावशी’s husband is काका (मावसा)');
 assert(formatMarathiKinshipLabel({ pattern: 'M.Z.H' }) === 'तुमचे काका (मावसा)', 'inspector label for M.Z.H is तुमचे काका (मावसा)');
+
+// Spouse’s आत्ये / मामे / मावस cousins use पत्नीचा / पतीचा (t223u).
+// Spelling is आत्ये, matching F.Z.S, not the user’s आते.
+const spouseCousins = [
+  ['W.F.Z.S', 'पत्नीचा आत्ये भाऊ', 'पत्नीच्या आत्ये भावा', 'M', 'patnicha atye bhau', 'patnichya atye bhava'],
+  ['W.F.Z.D', 'पत्नीची आत्ये बहीण', 'पत्नीच्या आत्ये बहिणी', 'F', 'patnichi atye bahin', 'patnichya atye bahini'],
+  ['W.M.B.S', 'पत्नीचा मामे भाऊ', 'पत्नीच्या मामे भावा', 'M', 'patnicha mame bhau', 'patnichya mame bhava'],
+  ['W.M.B.D', 'पत्नीची मामे बहीण', 'पत्नीच्या मामे बहिणी', 'F', 'patnichi mame bahin', 'patnichya mame bahini'],
+  ['W.M.Z.S', 'पत्नीचा मावस भाऊ', 'पत्नीच्या मावस भावा', 'M', 'patnicha mavas bhau', 'patnichya mavas bhava'],
+  ['W.M.Z.D', 'पत्नीची मावस बहीण', 'पत्नीच्या मावस बहिणी', 'F', 'patnichi mavas bahin', 'patnichya mavas bahini'],
+  ['H.F.Z.S', 'पतीचा आत्ये भाऊ', 'पतीच्या आत्ये भावा', 'M', 'paticha atye bhau', 'patichya atye bhava'],
+  ['H.F.Z.D', 'पतीची आत्ये बहीण', 'पतीच्या आत्ये बहिणी', 'F', 'patichi atye bahin', 'patichya atye bahini'],
+  ['H.M.B.S', 'पतीचा मामे भाऊ', 'पतीच्या मामे भावा', 'M', 'paticha mame bhau', 'patichya mame bhava'],
+  ['H.M.B.D', 'पतीची मामे बहीण', 'पतीच्या मामे बहिणी', 'F', 'patichi mame bahin', 'patichya mame bahini'],
+  ['H.M.Z.S', 'पतीचा मावस भाऊ', 'पतीच्या मावस भावा', 'M', 'paticha mavas bhau', 'patichya mavas bhava'],
+  ['H.M.Z.D', 'पतीची मावस बहीण', 'पतीच्या मावस बहिणी', 'F', 'patichi mavas bahin', 'patichya mavas bahini']
+];
+for (const [pattern, term, oblique, gender, romanTerm, romanOblique] of spouseCousins) {
+  expectMapped(pattern, term, oblique, gender, 0, false);
+  const row = lookupMarathiKinTerm(pattern);
+  assert(row && row.possessiveChain === true && row.romanTerm === romanTerm && row.romanOblique === romanOblique,
+    pattern + ' is a possessive-chain term with roman ' + romanTerm + ' / ' + romanOblique + ' (got ' + (row ? row.romanTerm + ' / ' + row.romanOblique + ', chain ' + row.possessiveChain : 'missing') + ')');
+  const resolved = resolveMarathiKin({ pattern });
+  assert(resolved.mapped && resolved.isPossessiveChain === true,
+    pattern + ' resolveMarathiKin sets isPossessiveChain so Y takes च्या (got ' + resolved.isPossessiveChain + ')');
+}
+
+assert(formatMarathiKinshipSentence({ pattern: 'W.F.Z.S', toName: 'Oscar Lane', fromName: 'Sam Brook', toSex: 'M' }) === 'Oscar Lane हा Sam Brook च्या पत्नीचा आत्ये भाऊ आहे', 'sentence for पत्नीचा आत्ये भाऊ: Y takes च्या');
+assert(formatMarathiKinshipSentence({ pattern: 'W.F.Z.D', toName: 'Nina Lane', fromName: 'Sam Brook', toSex: 'F' }) === 'Nina Lane ही Sam Brook च्या पत्नीची आत्ये बहीण आहे', 'sentence for पत्नीची आत्ये बहीण');
+assert(formatMarathiKinshipSentence({ pattern: 'W.M.B.S', toName: 'Bruce Dale', fromName: 'Sam Brook', toSex: 'M' }) === 'Bruce Dale हा Sam Brook च्या पत्नीचा मामे भाऊ आहे', 'sentence for पत्नीचा मामे भाऊ, not सासूचा पुतणा');
+assert(formatMarathiKinshipSentence({ pattern: 'W.M.B.D', toName: 'Alice Dale', fromName: 'Sam Brook', toSex: 'F' }) === 'Alice Dale ही Sam Brook च्या पत्नीची मामे बहीण आहे', 'sentence for पत्नीची मामे बहीण');
+assert(formatMarathiKinshipSentence({ pattern: 'W.M.Z.S', toName: 'Neil Shaw', fromName: 'Sam Brook', toSex: 'M' }) === 'Neil Shaw हा Sam Brook च्या पत्नीचा मावस भाऊ आहे', 'sentence for पत्नीचा मावस भाऊ');
+assert(formatMarathiKinshipSentence({ pattern: 'W.M.Z.D', toName: 'Bella Shaw', fromName: 'Sam Brook', toSex: 'F' }) === 'Bella Shaw ही Sam Brook च्या पत्नीची मावस बहीण आहे', 'sentence for पत्नीची मावस बहीण');
+assert(formatMarathiKinshipSentence({ pattern: 'H.F.Z.S', toName: 'Simon Shore', fromName: 'Clara Brook', toSex: 'M' }) === 'Simon Shore हा Clara Brook च्या पतीचा आत्ये भाऊ आहे', 'sentence for पतीचा आत्ये भाऊ: Y takes च्या');
+assert(formatMarathiKinshipSentence({ pattern: 'H.F.Z.D', toName: 'Toni Shore', fromName: 'Clara Brook', toSex: 'F' }) === 'Toni Shore ही Clara Brook च्या पतीची आत्ये बहीण आहे', 'sentence for पतीची आत्ये बहीण');
+assert(formatMarathiKinshipSentence({ pattern: 'H.M.B.S', toName: 'Yves Dale', fromName: 'Clara Brook', toSex: 'M' }) === 'Yves Dale हा Clara Brook च्या पतीचा मामे भाऊ आहे', 'sentence for पतीचा मामे भाऊ');
+assert(formatMarathiKinshipSentence({ pattern: 'H.M.B.D', toName: 'Kate Dale', fromName: 'Clara Brook', toSex: 'F' }) === 'Kate Dale ही Clara Brook च्या पतीची मामे बहीण आहे', 'sentence for पतीची मामे बहीण');
+assert(formatMarathiKinshipSentence({ pattern: 'H.M.Z.S', toName: 'Frank Dale', fromName: 'Clara Brook', toSex: 'M' }) === 'Frank Dale हा Clara Brook च्या पतीचा मावस भाऊ आहे', 'sentence for पतीचा मावस भाऊ');
+assert(formatMarathiKinshipSentence({ pattern: 'H.M.Z.D', toName: 'Doris Dale', fromName: 'Clara Brook', toSex: 'F' }) === 'Doris Dale ही Clara Brook च्या पतीची मावस बहीण आहे', 'sentence for पतीची मावस बहीण');
+assert(formatMarathiKinshipLabel({ pattern: 'W.F.Z.S' }) === 'तुमच्या पत्नीचा आत्ये भाऊ', 'inspector uses तुमच्या before पत्नीचा आत्ये भाऊ');
+assert(formatMarathiKinshipLabel({ pattern: 'H.M.Z.D' }) === 'तुमच्या पतीची मावस बहीण', 'inspector uses तुमच्या before पतीची मावस बहीण');
+assert(lookupMarathiKinTerm('W.F.B.S').term === 'चुलत मेव्हणा', 'W.F.B.S stays चुलत मेव्हणा');
+assert(lookupMarathiKinTerm('W.F.B.D').term === 'चुलत वहिनी' && lookupMarathiKinTerm('W.F.B.S.W').term === 'चुलत वहिनी', 'W.F.B.D and W.F.B.S.W stay चुलत वहिनी');
+assert(descriptiveMarathiChain('W.F.Z.S.S') === 'पत्नीच्या आत्ये भावाचा मुलगा', 'child of पत्नीचा आत्ये भाऊ packs through the mapped term');
+assert(descriptiveMarathiChain('W.F.Z.D.D') === 'पत्नीच्या आत्ये बहिणीची मुलगी', 'child of पत्नीची आत्ये बहीण packs through the mapped term');
+assert(descriptiveMarathiChain('W.F.Z.S.S.S') === 'पत्नीच्या आत्ये भावाचा नातू', 'grandchild of पत्नीचा आत्ये भाऊ packs as नातू');
+assert(descriptiveMarathiChain('W.M.B.S.S') === 'पत्नीच्या मामे भावाचा मुलगा', 'child of पत्नीचा मामे भाऊ is not सासूच्या पुतण्याचा मुलगा');
+assert(descriptiveMarathiChain('H.F.Z.S.S') === 'पतीच्या आत्ये भावाचा मुलगा', 'child of पतीचा आत्ये भाऊ packs through the mapped term');
+assert(descriptiveMarathiChain('W.F.Z.S.W') === 'पत्नीच्या आत्ये भावाची बायको', 'spouse of पत्नीचा आत्ये भाऊ packs through the mapped term');
+assert(formatMarathiKinshipSentence({ pattern: 'W.F.Z.S.S', toName: 'Ryan Lane', fromName: 'Sam Brook', toSex: 'M' }) === 'Ryan Lane हा Sam Brook च्या पत्नीच्या आत्ये भावाचा मुलगा आहे', 'deeper chain still takes च्या before पत्नीच्या आत्ये भावाचा मुलगा');
 
 
 // ---- Encoder --------------------------------------------------------------
