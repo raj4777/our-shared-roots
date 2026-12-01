@@ -25,6 +25,8 @@ rules_version = '2';
 //                 link may read ONLY archives/__ARCHIVE_ID___guest, a redacted
 //                 copy. They never read the full tree or the log, and their
 //                 only write is their own guestAccess/{uid} pointer.
+//                 They may also append one entry per visit to shareAccessLog
+//                 (approximate place, device, link id); they cannot read or change it.
 //   Suggesters  : any Google user with a verified email may create a pending
 //                 suggestion in their own name; admins review it.
 //   Everyone else (including signed-out users) is denied.
@@ -339,6 +341,43 @@ service cloud.firestore {
         && request.resource.data.createdAt == request.time
         && linkIsLive(request.resource.data.token);
       allow delete: if request.auth != null && request.auth.uid == uid;
+    }
+
+    // shareAccessLog/{id}: append-only log of share-link visits (see
+    // src/access-log-core.js). A visitor holding a live link may CREATE one
+    // entry in their own name: a strict key list, short strings, a link id that
+    // is only the first 6 hex characters of SHA-256(token) (never the token),
+    // and a server-stamped time. The location is approximate (city, region,
+    // country); the IP address has no field here. Nobody can update an entry.
+    // Only the Super Admin can read the log or delete entries (Clear log).
+    function validAccessLogEntry(d) {
+      return d.keys().hasOnly(['createdAt', 'uid', 'isAnonymous', 'name', 'email', 'linkId', 'linkLive',
+                               'browser', 'os', 'device', 'city', 'region', 'country'])
+        && d.keys().hasAll(['createdAt', 'uid', 'isAnonymous', 'name', 'email', 'linkId', 'linkLive',
+                            'browser', 'os', 'device', 'city', 'region', 'country'])
+        && d.createdAt == request.time
+        && d.uid == request.auth.uid
+        && d.isAnonymous is bool
+        && d.linkLive == true
+        && d.linkId is string && d.linkId.matches('^[0-9a-f]{6}$')
+        && d.name is string && d.name.size() <= 100
+        && d.email is string && d.email.size() <= 254
+        && (d.email == '' || (hasEmail() && d.email.lower() == myEmail()))
+        && (d.isAnonymous == false || d.email == '')
+        && d.browser is string && d.browser.size() <= 40
+        && d.os is string && d.os.size() <= 40
+        && d.device is string && d.device.size() <= 20
+        && d.city is string && d.city.size() <= 80
+        && d.region is string && d.region.size() <= 80
+        && d.country is string && d.country.size() <= 80;
+    }
+
+    match /shareAccessLog/{entryId} {
+      allow create: if request.auth != null && holdsLiveLink()
+        && validAccessLogEntry(request.resource.data);
+      allow get, list: if isSuperAdmin();
+      allow update: if false;
+      allow delete: if isSuperAdmin();
     }
 
     match /archives/__ARCHIVE_ID___guest {

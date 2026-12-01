@@ -8,6 +8,7 @@ import { fetchGoogleMrSuggestions, googleMrStatusMessage } from './names-mr-goog
 import { computeAccessListsFromPermissions, frozenAccessListsFromMainDoc, reconcilePermissionsWithMainDoc, describeAclReport, nextArchiveRevision } from './acl-core.js';
 import { createEditLockManager } from './edit-locks.js';
 import { createShareStore, readShareTokenFromUrl, readShareFocusFromUrl, stripShareTokenFromUrl, guestStateFromDoc, buildGuestDocFields, publishGuestViewWithFocus, GUEST_TOKEN_STORAGE_KEY, SHARE_FOCUS_STORAGE_KEY, GUEST_BANNER_TEXT, SUGGESTION_FIELDS, currentValueForField, buildSuggestion, validateSuggestion, isWellFormedToken, isWellFormedPersonId, resolveShareFocusPersonId, resolveViewPersonId, applyNamePrefill, suggestionRelationLabel } from './share-core.js';
+import { recordShareVisit } from './access-log-core.js';
 import { configureSaveCore, LOG_CHECKPOINT_LIMIT, OFFLINE_SAVE_MESSAGE, appendChangeLogEntry, applyDomainDiffToSnap, assignLogCheckpoints, clearAppErrorLog, compactChangeLogEvents, computeDomainDiff, deepClone, describeLogStorage, describeMainStorage, entryIsRevertible, escapeHtml, extractEmbeddedLog, formatFirestoreError, formatStorageKb, generateId, getArchiveDocPath, getArchiveId, getArchiveLogDocPath, getArchiveLogId, getEntryDiff, getOsConfig, isOfflineWriteError, isOwnEchoSnapshot, jsonFitsInDoc, loadAppErrorLog, logStateFromLogDoc, mergeLogStates, openFirestoreDatabase, paintStorageRow, reconstructStateBeforeEntry, recordAppError, rememberOwnStamp, reservedSizeForFields, trimChangeLogToFit, writeArchiveAndLog } from './save-core.js';
 
     import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
@@ -3477,6 +3478,11 @@ import { configureSaveCore, LOG_CHECKPOINT_LIMIT, OFFLINE_SAVE_MESSAGE, appendCh
       setCloudSyncIndicator('syncing', 'Opening shared view...');
       try {
         await shareStore.claimToken(user.uid, token);
+        // Share-link access log (src/access-log-core.js). Reached only by link visitors,
+        // never by family editors. Fire and forget: it never throws and never delays the view.
+        let visitStorage = null;
+        try { visitStorage = window.localStorage; } catch (e) { visitStorage = null; }
+        void recordShareVisit({ store: shareStore, user, token, storage: visitStorage });
         const data = await shareStore.loadGuestView();
         if (myGeneration !== authGeneration) return;
         const st = guestStateFromDoc(data);

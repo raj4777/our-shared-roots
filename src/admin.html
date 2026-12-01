@@ -105,6 +105,11 @@
       border-radius: 0;
       font-size: 11px;
     }
+    /* Link visits rows (BOT-28): time | who | place | device | link id */
+    .visit-row { display: grid; gap: 2px 12px; grid-template-columns: minmax(0, 1fr); }
+    @media (min-width: 720px) {
+      .visit-row { grid-template-columns: 10.5rem minmax(0, 1.3fr) minmax(0, 1fr) minmax(0, 1fr) auto; align-items: center; }
+    }
   </style>
 </head>
 <body class="font-sans min-h-screen flex flex-col">
@@ -594,9 +599,30 @@
               <button id="btn-share-regenerate" type="button" class="px-3 py-2 rounded-xl border border-rose-300 text-rose-800 hover:bg-rose-50 text-xs font-semibold">Regenerate link…</button>
               <button id="btn-share-refresh" type="button" class="px-3 py-2 rounded-xl border border-parchment-300 text-slate-700 hover:bg-parchment-100 text-xs font-semibold">Refresh guest view now</button>
             </div>
+            <p class="text-[11px] text-slate-600"><span data-i18n="shareLinkIdLabel">Link id</span>: <span id="share-link-id" class="font-mono font-semibold text-slate-800 bg-parchment-50 border border-parchment-200 rounded px-1.5 py-0.5">–</span> <span class="text-slate-500" data-i18n="shareLinkIdHelp">Identifies this link in Link visits below. It does not reveal the link itself.</span></p>
             <p id="share-link-status" class="text-[11px] text-slate-600" aria-live="polite"></p>
           </div>
           <p class="text-[11px] text-amber-950 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2 leading-relaxed">One-time setup: in the Firebase console, open <strong>Authentication → Sign-in method</strong> and enable <strong>Anonymous</strong>. Until then, the link shows “Guest links are switched off”.</p>
+        </section>
+
+        <section id="share-visits-card" class="hidden bg-white border border-parchment-300 rounded-2xl p-4 sm:p-5 shadow-2xs space-y-3" aria-labelledby="share-visits-heading">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h2 id="share-visits-heading" class="font-serif text-lg font-semibold text-slate-900"><span data-i18n="visitsTitle">Link visits</span> <span id="share-visits-count" class="ml-1 align-middle px-2 py-0.5 rounded-full text-[10px] font-bold bg-parchment-100 text-slate-700">0</span></h2>
+            <div class="flex flex-wrap items-center gap-2">
+              <select id="share-visits-filter" class="px-2 py-1 text-xs bg-parchment-50 border border-parchment-300 rounded-lg" data-i18n-aria="visitsFilterAria" aria-label="Show visits for">
+                <option value="all" data-i18n="visitsFilterAll">All links</option>
+                <option value="current" data-i18n="visitsFilterCurrent">Current link</option>
+                <option value="old" data-i18n="visitsFilterOld">Old links</option>
+              </select>
+              <button id="btn-share-visits-reload" type="button" class="px-2.5 py-1 rounded-lg border border-parchment-300 text-xs text-slate-700 hover:bg-parchment-100" data-i18n="visitsReload">Reload</button>
+              <button id="btn-share-visits-clear" type="button" class="px-2.5 py-1 rounded-lg border border-rose-300 text-xs font-semibold text-rose-800 hover:bg-rose-50 disabled:opacity-45" data-i18n="visitsClear">Clear log…</button>
+            </div>
+          </div>
+          <p class="text-xs text-slate-600 leading-relaxed" data-i18n="visitsHelp">One row per visit through the share link, newest first (up to 200). Places are approximate (city level, looked up from the visitor’s IP address, which is never stored).</p>
+          <input id="share-visits-search" type="search" autocomplete="off" placeholder="Search name, email, place, device or link id…" data-i18n-placeholder="visitsSearchPlaceholder" data-i18n-aria="visitsSearchAria" aria-label="Search link visits" class="w-full px-3 py-2 text-xs bg-parchment-50 border border-parchment-300 rounded-xl" />
+          <p id="share-visits-note" class="hidden text-[11px] text-amber-950 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2 leading-relaxed" role="status"></p>
+          <ul id="share-visits-list" class="space-y-1.5 max-h-[28rem] overflow-y-auto pr-0.5"></ul>
+          <p id="share-visits-empty" class="hidden text-xs text-slate-500">No visits recorded yet.</p>
         </section>
 
         <section id="suggestions-card" class="hidden bg-white border border-parchment-300 rounded-2xl p-4 sm:p-5 shadow-2xs space-y-3" aria-labelledby="suggestions-heading">

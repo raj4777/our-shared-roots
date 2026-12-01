@@ -1,6 +1,7 @@
 import { initializeTestEnvironment, assertSucceeds, assertFails } from '@firebase/rules-unit-testing';
-import { doc, getDoc, setDoc, deleteDoc, updateDoc, addDoc, writeBatch, query, where, runTransaction, onSnapshot, collection, getDocs, Timestamp, serverTimestamp } from 'firebase/firestore';
+import { doc, getDoc, setDoc, deleteDoc, updateDoc, addDoc, writeBatch, query, where, runTransaction, onSnapshot, collection, getDocs, Timestamp, serverTimestamp, orderBy, limit } from 'firebase/firestore';
 import { generateShareToken, buildGuestDocFields, buildSuggestion } from '../src/share-core.js';
+import { buildAccessEntry, summariseUserAgent, shareLinkId } from '../src/access-log-core.js';
 import fs from 'node:fs';
 import { reconcilePermissionsWithMainDoc, computeAccessListsFromPermissions, frozenAccessListsFromMainDoc, nextArchiveRevision } from '../src/acl-core.js';
 
@@ -479,6 +480,76 @@ await env.clearFirestore(); await seed();
   await check('share: editor cannot set centralPersonId', false, () => updateDoc(doc(ed, 'shareLinks', TOKEN2), { centralPersonId: 'gp' }));
   await check('share: a too-long centralPersonId is refused', false, () => updateDoc(doc(sup, 'shareLinks', TOKEN2), { centralPersonId: 'x'.repeat(101) }));
   await check('share: clearing centralPersonId is allowed', true, () => updateDoc(doc(sup, 'shareLinks', TOKEN2), { focusPersonId: '', centralPersonId: '' }));
+
+  // --- BOT-28: share-link access log (shareAccessLog)
+  {
+    const LID = (await shareLinkId(TOKEN2)) || 'abcdef';
+    const baseEntry = (uid, o = {}) => ({ ...buildAccessEntry({ uid, isAnonymous: true, displayName: '', email: '', linkId: LID, ua: summariseUserAgent('Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36'), geo: { city: 'Pune', region: 'Maharashtra', country: 'India' } }), ...o });
+    const put = (db, uid, o = {}, drop = []) => { const e = { ...baseEntry(uid, o), createdAt: serverTimestamp() }; drop.forEach(k => delete e[k]); return addDoc(collection(db, 'shareAccessLog'), e); };
+    const gEntry = (uid, email, name = 'Asha Brook') => ({ ...buildAccessEntry({ uid, isAnonymous: false, displayName: name, email, linkId: LID, ua: { browser: 'Safari', os: 'macOS', device: 'Desktop' }, geo: { city: 'Nashik', region: 'Maharashtra', country: 'India' } }), createdAt: serverTimestamp() });
+    const cousin = gctx('uid-cousin', 'cousin@example.com');
+
+    await check('accesslog: anonymous visitor with a live link can add a visit entry', true, () => put(an3, 'uid-anon3'));
+    await check('accesslog: a Google visitor with a live link can add an entry with their own name and email', true, () => addDoc(collection(cousin, 'shareAccessLog'), gEntry('uid-cousin', 'cousin@example.com')));
+    await check('accesslog: an entry with Unknown place parts is accepted', true, () => put(an3, 'uid-anon3', { city: 'Unknown', region: 'Unknown', country: 'Unknown' }));
+    await check('accesslog: an email in a different case still matches the token email', true, () => addDoc(collection(cousin, 'shareAccessLog'), gEntry('uid-cousin', 'Cousin@Example.com')));
+    await check('accesslog: signed-out user cannot add an entry', false, () => addDoc(collection(env.unauthenticatedContext().firestore(), 'shareAccessLog'), { ...baseEntry('x'), createdAt: serverTimestamp() }));
+    await check('accesslog: anonymous user whose link was replaced (stale claim) cannot add an entry', false, () => put(an1, 'uid-anon1'));
+    await check('accesslog: a user with no link claim cannot add an entry', false, () => put(anonCtx('uid-nobody'), 'uid-nobody'));
+    await check('accesslog: an entry in someone else\'s uid is refused', false, () => put(an3, 'uid-anon3', { uid: 'uid-anon2' }));
+    await check('accesslog: an anonymous entry cannot claim an email', false, () => put(an3, 'uid-anon3', { email: 'cousin@example.com' }));
+    await check('accesslog: a Google user cannot log someone else\'s email', false, () => addDoc(collection(cousin, 'shareAccessLog'), gEntry('uid-cousin', 'someone.else@example.com')));
+    await check('accesslog: a client-supplied time is refused (createdAt must be the server time)', false, () => addDoc(collection(an3, 'shareAccessLog'), { ...baseEntry('uid-anon3'), createdAt: Timestamp.fromMillis(Date.now() - 86400000) }));
+    await check('accesslog: an entry without createdAt is refused', false, () => addDoc(collection(an3, 'shareAccessLog'), baseEntry('uid-anon3')));
+    await check('accesslog: an extra key (for example ip) is refused', false, () => put(an3, 'uid-anon3', { ip: '203.0.113.7' }));
+    await check('accesslog: an extra key (for example token) is refused', false, () => put(an3, 'uid-anon3', { token: TOKEN2 }));
+    await check('accesslog: a missing key is refused', false, () => put(an3, 'uid-anon3', {}, ['city']));
+    await check('accesslog: the full token as link id is refused (only 6 hex characters)', false, () => put(an3, 'uid-anon3', { linkId: TOKEN2 }));
+    await check('accesslog: a link id with wrong characters is refused', false, () => put(an3, 'uid-anon3', { linkId: 'ABCDEG' }));
+    await check('accesslog: linkLive false is refused', false, () => put(an3, 'uid-anon3', { linkLive: false }));
+    await check('accesslog: isAnonymous must be a boolean', false, () => put(an3, 'uid-anon3', { isAnonymous: 'yes' }));
+    await check('accesslog: an over-long city is refused', false, () => put(an3, 'uid-anon3', { city: 'x'.repeat(81) }));
+    await check('accesslog: an over-long browser string is refused', false, () => put(an3, 'uid-anon3', { browser: 'x'.repeat(41) }));
+    await check('accesslog: an over-long name is refused', false, () => addDoc(collection(cousin, 'shareAccessLog'), { ...gEntry('uid-cousin', 'cousin@example.com'), name: 'n'.repeat(101) }));
+    await check('accesslog: a non-string device is refused', false, () => put(an3, 'uid-anon3', { device: 5 }));
+
+    // read / update / delete
+    await check('accesslog: a visitor cannot read the log (list)', false, () => getDocs(collection(an3, 'shareAccessLog')));
+    await check('accesslog: a Google visitor cannot read the log', false, () => getDocs(collection(cousin, 'shareAccessLog')));
+    await check('accesslog: an editor cannot read the log', false, () => getDocs(collection(ed, 'shareAccessLog')));
+    await check('accesslog: a viewer cannot read the log', false, () => getDocs(collection(vw, 'shareAccessLog')));
+    await check('accesslog: signed-out user cannot read the log', false, () => getDocs(collection(env.unauthenticatedContext().firestore(), 'shareAccessLog')));
+    let firstId = '';
+    await check('accesslog: the Super Admin can list the log newest first', true, async () => {
+      const snap = await getDocs(query(collection(sup, 'shareAccessLog'), orderBy('createdAt', 'desc'), limit(200)));
+      if (snap.docs.length < 4) throw new Error('expected 4 entries, got ' + snap.docs.length);
+      firstId = snap.docs[0].id;
+      const d = snap.docs[0].data();
+      const keys = Object.keys(d).sort().join();
+      if (keys !== 'browser,city,country,createdAt,device,email,isAnonymous,linkId,linkLive,name,os,region,uid') throw new Error('unexpected keys ' + keys);
+    });
+    await check('accesslog: the Super Admin can read one entry', true, () => getDoc(doc(sup, 'shareAccessLog', firstId)));
+    await check('accesslog: a visitor cannot read one entry', false, () => getDoc(doc(an3, 'shareAccessLog', firstId)));
+    await check('accesslog: a visitor cannot update an entry', false, () => updateDoc(doc(an3, 'shareAccessLog', firstId), { city: 'Pune' }));
+    await check('accesslog: a visitor cannot delete an entry', false, () => deleteDoc(doc(an3, 'shareAccessLog', firstId)));
+    await check('accesslog: an editor cannot delete an entry', false, () => deleteDoc(doc(ed, 'shareAccessLog', firstId)));
+    await check('accesslog: even the Super Admin cannot edit an entry (append-only)', false, () => updateDoc(doc(sup, 'shareAccessLog', firstId), { city: 'Edited' }));
+    await check('accesslog: a visitor cannot overwrite an entry by id', false, () => setDoc(doc(an3, 'shareAccessLog', firstId), { ...baseEntry('uid-anon3'), createdAt: serverTimestamp() }));
+
+    // the link is switched off: new visits cannot be logged
+    await updateDoc(doc(sup, 'shareLinks', TOKEN2), { active: false });
+    await check('accesslog: when the link is off, a visitor can no longer add entries', false, () => put(an3, 'uid-anon3'));
+    await updateDoc(doc(sup, 'shareLinks', TOKEN2), { active: true });
+    await check('accesslog: when the link is back on, entries are accepted again', true, () => put(an3, 'uid-anon3'));
+
+    await check('accesslog: the Super Admin can delete one entry', true, () => deleteDoc(doc(sup, 'shareAccessLog', firstId)));
+    await check('accesslog: the Super Admin can clear the log in a batch', true, async () => {
+      const snap = await getDocs(query(collection(sup, 'shareAccessLog'), limit(400)));
+      const b = writeBatch(sup); snap.docs.forEach(x => b.delete(x.ref)); await b.commit();
+      const after = await getDocs(collection(sup, 'shareAccessLog'));
+      if (after.docs.length !== 0) throw new Error('still ' + after.docs.length);
+    });
+  }
 
 }
 

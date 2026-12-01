@@ -1,4 +1,5 @@
 import { applyAutoMarathiNames, applyMrSurnameRules, collectNameSearchTexts, compactMrAuto, MR_NAME_PAIRS } from './names-mr.js';
+import { ACCESS_LOG_COLLECTION, ACCESS_LOG_LIMIT } from './access-log-core.js';
 // Share links, the guest (link-visitor) view, and suggested changes.
 // Pure logic plus a small Firestore store; both pages pass in the Firestore
 // functions they already import, so this file never loads Firebase itself.
@@ -10,6 +11,7 @@ import { applyAutoMarathiNames, applyMrSurnameRules, collectNameSearchTexts, com
 //   guestAccess/{uid}                 the visitor's own pointer: { token, createdAt }
 //   archives/{archiveId}_guest        redacted tree for link visitors (written by editors)
 //   suggestions/{id}                  suggested changes from Google-signed-in users
+//   shareAccessLog/{id}               append-only log of share-link visits (see access-log-core.js): visitors create, only the Super Admin reads or deletes
 
 export const DEFAULT_TREE_ID = 'familytree';
 
@@ -713,6 +715,29 @@ export function createShareStore(getDb, fs, opts = {}) {
       const q = fs.query(fs.collection(getDb(), 'suggestions'), fs.orderBy('createdAt', 'desc'), fs.limit(max));
       const snap = await fs.getDocs(q);
       return snap.docs.map(x => ({ id: x.id, ...x.data() }));
+    },
+    // Share-link access log. Visitors only ever create; reading and clearing is Super Admin only.
+    async logVisit(entry) {
+      const ref = await fs.addDoc(fs.collection(getDb(), ACCESS_LOG_COLLECTION), { ...entry, createdAt: fs.serverTimestamp() });
+      return ref.id;
+    },
+    async listVisits(max = ACCESS_LOG_LIMIT) {
+      const q = fs.query(fs.collection(getDb(), ACCESS_LOG_COLLECTION), fs.orderBy('createdAt', 'desc'), fs.limit(max));
+      const snap = await fs.getDocs(q);
+      return snap.docs.map(x => ({ id: x.id, ...x.data() }));
+    },
+    // Deletes every entry, 400 at a time. Returns how many were removed.
+    async clearVisits() {
+      let removed = 0;
+      for (let round = 0; round < 100; round += 1) {
+        const snap = await fs.getDocs(fs.query(fs.collection(getDb(), ACCESS_LOG_COLLECTION), fs.limit(400)));
+        if (!snap.docs.length) break;
+        const b = fs.writeBatch(getDb());
+        snap.docs.forEach(x => b.delete(x.ref));
+        await b.commit();
+        removed += snap.docs.length;
+      }
+      return removed;
     },
     async reviewSuggestion(id, { status, email, uid, reviewNote = '' }) {
       await fs.updateDoc(d('suggestions', id), { status, reviewedByEmail: email, reviewedByUid: uid, reviewedAt: fs.serverTimestamp(), reviewNote: str(reviewNote, SUGGESTION_MAX) });

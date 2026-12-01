@@ -4,6 +4,7 @@ import { collectNameSearchTexts, formatDisplayName } from './names-mr.js';
 import { applyHostingAuthDomain } from './firebase-config.js';
 import { computeAccessListsFromPermissions, frozenAccessListsFromMainDoc, reconcilePermissionsWithMainDoc, describeAclReport, nextArchiveRevision } from './acl-core.js';
 import { createShareStore, generateShareToken, buildShareUrl, buildGuestDocFields, publishGuestViewWithFocus, applySuggestionToState, suggestionFieldLabel, currentValueForField, suggestionAction, suggestionActionLabel, suggestionRelationLabel, describeDeleteImpact, filterPeopleForShare, personShareLabel, isWellFormedPersonId, personDisplayName, readShareFocusIdFromConfig } from './share-core.js';
+import { ACCESS_LOG_LIMIT, shareLinkId, filterVisits, visitTime, visitorLabel, visitLocation, visitDevice, isCurrentLink, UNKNOWN as VISIT_UNKNOWN } from './access-log-core.js';
 import { configureSaveCore, LOG_CHECKPOINT_LIMIT, OFFLINE_SAVE_MESSAGE, appendChangeLogEntry, applyDomainDiffToSnap, clearAppErrorLog, compactChangeLogEvents, computeDomainDiff, deepClone, describeLogStorage, describeMainStorage, downloadAppErrorLog, entryIsRevertible, escapeHtml, extractEmbeddedLog, findRevertConflictsFromDiff, formatFirestoreError, formatStorageKb, generateId, getArchiveDocPath, getArchiveId, getArchiveLogDocPath, getArchiveLogId, getEntryDiff, getOsConfig, hasLegacySnapshots, hasUsableDiff, isOwnEchoSnapshot, jsonFitsInDoc, loadAppErrorLog, logStateFromLogDoc, mergeLogStates, miniSnapFromDiff, openFirestoreDatabase, paintStorageRow, reconstructStateBeforeEntry, recordAppError, rememberOwnStamp, reservedSizeForFields, trimChangeLogToFit, utf8ByteLength, writeArchiveAndLog } from './save-core.js';
 
     import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
@@ -2668,6 +2669,7 @@ import { configureSaveCore, LOG_CHECKPOINT_LIMIT, OFFLINE_SAVE_MESSAGE, appendCh
       try { applyConfigToDom(); } catch (e) {}
       try {
         renderShareLinkCard();
+        renderVisits();
         renderSuggestions();
         if (isAdminAuthorized() && activeAdminTab === 'sharing' && sharingLoadedFor !== getActiveAdminEmail()) {
           sharingLoadedFor = getActiveAdminEmail();
@@ -3796,6 +3798,122 @@ import { configureSaveCore, LOG_CHECKPOINT_LIMIT, OFFLINE_SAVE_MESSAGE, appendCh
       const el = document.getElementById('share-link-status');
       if (el) el.textContent = text || '';
     }
+    // The generic admin page is English only; the link-visits card reads its strings from here.
+    const VISIT_STRINGS = {
+      visitsTitle: 'Link visits',
+      visitsHelp: 'One row per visit through the share link, newest first (up to 200). Places are approximate (city level, looked up from the visitor’s IP address, which is never stored).',
+      visitsSearchPlaceholder: 'Search name, email, place, device or link id…',
+      visitsSearchAria: 'Search link visits',
+      visitsFilterAria: 'Show visits for',
+      visitsFilterAll: 'All links',
+      visitsFilterCurrent: 'Current link',
+      visitsFilterOld: 'Old links',
+      visitsReload: 'Reload',
+      visitsClear: 'Clear log…',
+      visitsAnonymous: 'Anonymous visitor',
+      visitsCurrent: 'current',
+      visitsOldLink: 'old link',
+      visitsUnknown: 'Unknown',
+      visitsEmpty: 'No visits recorded yet.',
+      visitsNoMatch: 'No visits match.',
+      visitsLoading: 'Loading…',
+      visitsLinkId: 'Link id',
+      visitsClearTitle: 'Clear the link visit log?',
+      visitsClearDesc: 'This permanently deletes every recorded visit. It cannot be undone. The share link itself is not changed.',
+      visitsClearConfirm: 'Clear log',
+      visitsCleared: 'Link visit log cleared.',
+      visitsClearFailed: 'Could not clear the log:',
+      visitsLoadFailed: 'Could not load link visits:',
+      visitsDeniedHint: 'Access denied. If the app was just updated, deploy the Firestore rules (bash deploy.sh --only rules).',
+      shareLinkIdLabel: 'Link id',
+      shareLinkIdHelp: 'Identifies this link in Link visits below. It does not reveal the link itself.',
+    };
+    function t(key, fallback) { return VISIT_STRINGS[key] != null ? VISIT_STRINGS[key] : (fallback != null ? fallback : key); }
+
+    // ---- Link visits (share-link access log, src/access-log-core.js). Super Admin only.
+    let visitsCache = null;          // null = not loaded yet
+    let visitsError = '';
+    let visitsBusy = false;
+    let currentLinkIdCache = { token: '', id: '' };
+    function currentLinkId() {
+      const tok = shareConfigCache && shareConfigCache.token;
+      return tok && currentLinkIdCache.token === tok ? currentLinkIdCache.id : '';
+    }
+    async function ensureCurrentLinkId() {
+      const tok = (shareConfigCache && shareConfigCache.token) || '';
+      if (!tok || currentLinkIdCache.token === tok) return;
+      const id = await shareLinkId(tok);
+      currentLinkIdCache = { token: tok, id };
+      renderShareLinkCard();
+      renderVisits();
+    }
+    function formatVisitTime(createdAt) {
+      const d = visitTime(createdAt);
+      return d ? d.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : '—';
+    }
+    function renderVisits() {
+      const card = document.getElementById('share-visits-card');
+      if (!card) return;
+      const allowed = canManageShareLink();
+      card.classList.toggle('hidden', !allowed);
+      if (!allowed) return;
+      const all = visitsCache || [];
+      const cur = currentLinkId();
+      const rows = filterVisits(all, { query: document.getElementById('share-visits-search')?.value || '', link: document.getElementById('share-visits-filter')?.value || 'all', currentLinkId: cur });
+      document.getElementById('share-visits-count').textContent = rows.length === all.length ? String(all.length) : rows.length + ' / ' + all.length;
+      const note = document.getElementById('share-visits-note');
+      if (note) { note.textContent = visitsError; note.classList.toggle('hidden', !visitsError); }
+      const empty = document.getElementById('share-visits-empty');
+      if (empty) {
+        empty.textContent = visitsCache === null ? t('visitsLoading') : (all.length ? t('visitsNoMatch') : t('visitsEmpty'));
+        empty.classList.toggle('hidden', rows.length > 0);
+      }
+      const clearBtn = document.getElementById('btn-share-visits-clear');
+      if (clearBtn) clearBtn.disabled = visitsBusy || !all.length;
+      const unknown = t('visitsUnknown');
+      const place = (e) => { const p = visitLocation(e); return p === VISIT_UNKNOWN ? unknown : p; };
+      document.getElementById('share-visits-list').innerHTML = rows.map(e => {
+        const name = visitorLabel(e);
+        const current = isCurrentLink(e, cur);
+        const badge = current
+          ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-900" data-visit-badge="current">${escapeHtml(t('visitsCurrent'))}</span>`
+          : `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-200 text-slate-700" data-visit-badge="old">${escapeHtml(t('visitsOldLink'))}</span>`;
+        return `<li class="visit-row rounded-xl border border-parchment-200 bg-parchment-50 px-3 py-2 text-xs" data-visit-id="${escapeAttr(e.id || '')}">
+          <span class="visit-when text-slate-700 tabular-nums">${escapeHtml(formatVisitTime(e.createdAt))}</span>
+          <span class="visit-who min-w-0"><span class="block font-semibold text-slate-900 truncate">${escapeHtml(name || t('visitsAnonymous'))}</span>${e.email ? `<span class="block text-[11px] text-slate-600 truncate">${escapeHtml(e.email)}</span>` : ''}</span>
+          <span class="visit-where text-slate-800">${escapeHtml(place(e))}</span>
+          <span class="visit-device text-slate-700">${escapeHtml(visitDevice(e))}</span>
+          <span class="visit-link inline-flex items-center gap-1.5"><span class="font-mono text-[11px] text-slate-700" title="${escapeAttr(t('visitsLinkId'))}">${escapeHtml(e.linkId || '–')}</span>${badge}</span>
+        </li>`;
+      }).join('');
+    }
+    async function loadVisits() {
+      if (!canManageShareLink() || typeof shareStore.listVisits !== 'function') return;
+      try { visitsCache = await shareStore.listVisits(ACCESS_LOG_LIMIT); visitsError = ''; }
+      catch (err) {
+        if (visitsCache === null) visitsCache = [];
+        visitsError = err?.code === 'permission-denied' ? t('visitsDeniedHint') : (t('visitsLoadFailed') + ' ' + (formatFirestoreError(err).text || err?.code || ''));
+      }
+      renderVisits();
+    }
+    function promptClearVisits() {
+      if (!canManageShareLink() || !(visitsCache && visitsCache.length)) return;
+      openConfirmActionModal({
+        title: t('visitsClearTitle'),
+        description: t('visitsClearDesc'),
+        confirmLabel: t('visitsClearConfirm'),
+        onConfirm: async () => {
+          visitsBusy = true; renderVisits();
+          try {
+            await shareStore.clearVisits();
+            visitsCache = []; visitsError = '';
+            showToast(t('visitsCleared'));
+          } catch (err) {
+            showToast(t('visitsClearFailed') + ' ' + (formatFirestoreError(err).text || err?.code || ''));
+          } finally { visitsBusy = false; renderVisits(); }
+        }
+      });
+    }
     function renderShareLinkCard() {
       const card = document.getElementById('share-link-card');
       if (!card) return;
@@ -3811,6 +3929,9 @@ import { configureSaveCore, LOG_CHECKPOINT_LIMIT, OFFLINE_SAVE_MESSAGE, appendCh
       toggle.checked = Boolean(has && cfg.active);
       document.getElementById('share-link-active-label').textContent = has && cfg.active ? 'On' : 'Off';
       document.getElementById('share-link-url').value = has ? currentShareUrl() : '';
+      const linkIdEl = document.getElementById('share-link-id');
+      if (linkIdEl) linkIdEl.textContent = has ? (currentLinkId() || '…') : '–';
+      if (has) ensureCurrentLinkId().catch(() => {});
       paintShareFocusControls();
       ['btn-share-copy', 'btn-share-regenerate', 'btn-share-refresh', 'btn-share-create'].forEach(id => {
         const b = document.getElementById(id);
@@ -3827,6 +3948,7 @@ import { configureSaveCore, LOG_CHECKPOINT_LIMIT, OFFLINE_SAVE_MESSAGE, appendCh
         catch (err) { shareConfigCache = undefined; setShareStatus('Could not load the share link: ' + (formatFirestoreError(err).text || err?.code)); }
       }
       renderShareLinkCard();
+      if (canManageShareLink()) await loadVisits();
       if (isAdminAuthorized()) {
         try { suggestionsCache = await shareStore.listSuggestions(); }
         catch (err) { suggestionsCache = []; showToast('Could not load suggestions: ' + (formatFirestoreError(err).text || err?.code)); }
@@ -4111,6 +4233,10 @@ import { configureSaveCore, LOG_CHECKPOINT_LIMIT, OFFLINE_SAVE_MESSAGE, appendCh
           paintShareFocusControls();
         }
       });
+      document.getElementById('btn-share-visits-reload')?.addEventListener('click', () => loadVisits());
+      document.getElementById('btn-share-visits-clear')?.addEventListener('click', () => promptClearVisits());
+      document.getElementById('share-visits-search')?.addEventListener('input', () => renderVisits());
+      document.getElementById('share-visits-filter')?.addEventListener('change', () => renderVisits());
       document.getElementById('btn-suggestions-reload')?.addEventListener('click', () => refreshSharingTab());
       document.getElementById('suggestions-filter')?.addEventListener('change', () => renderSuggestions());
       document.getElementById('suggestions-list')?.addEventListener('click', (e) => {
@@ -4206,6 +4332,11 @@ import { configureSaveCore, LOG_CHECKPOINT_LIMIT, OFFLINE_SAVE_MESSAGE, appendCh
         approveSuggestion,
         rejectSuggestion,
         shareConfig: () => shareConfigCache,
+        visits: () => visitsCache,
+        loadVisits,
+        renderVisits,
+        promptClearVisits,
+        currentLinkId,
         suggestions: () => suggestionsCache,
         planMarkLivingForNonDeceased,
         applyMarkLivingForNonDeceased,
