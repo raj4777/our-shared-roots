@@ -154,6 +154,34 @@ const geoJs = { ip: IP, city: 'Pune', region: 'Maharashtra', country: 'India', l
   assert((await AL.recordShareVisit(base({ store: mkStore(), user: { ...user, uid: 'u-ls' }, token: TOKEN, storage: broken, now: t0 }))).status === 'logged', 'blocked localStorage still records (and never throws)');
   const slow = { logVisit: () => new Promise(() => {}) };
   assert(typeof AL.recordShareVisit(base({ store: slow, user: { ...user, uid: 'u-hang' }, token: TOKEN, storage: mem(), now: t0 })).then === 'function', 'recordShareVisit returns a promise the caller does not have to await');
+
+  // Node 21+ exposes globalThis.navigator as a getter (often userAgent "Node.js/…") with
+  // no setter, so `globalThis.navigator = {…}` does not take effect. The app is fine: the
+  // tree page runs in the visitor's browser, and tests can pass `nav`. Prove both the
+  // getter and an explicit Windows UA, without depending on the host OS.
+  {
+    const store0 = mkStore(), storage0 = mem();
+    const r0 = await AL.recordShareVisit({ store: store0, user: { ...user, uid: 'uid-node-nav' }, token: TOKEN, storage: storage0, now: t0, fetchFn, subtle });
+    const nodeUa = (typeof navigator !== 'undefined' && navigator.userAgent) || '';
+    assert(r0.status === 'logged' && r0.entry.browser && r0.entry.os && r0.entry.device, 'with no nav argument, Node\'s global navigator (if any) is read safely (ua=' + JSON.stringify(nodeUa) + ', summarised ' + [r0.entry.browser, r0.entry.os, r0.entry.device].join(' / ') + ')');
+    if (/Node\.js/i.test(nodeUa)) {
+      assert(r0.entry.browser === 'Other' && r0.entry.os === 'Other' && r0.entry.device === 'Desktop', 'Node\'s own user agent is summarised as Other / Other / Desktop');
+    }
+    const prev = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+    const stub = { userAgent: UA.chromeWin, maxTouchPoints: 0 };
+    try {
+      Object.defineProperty(globalThis, 'navigator', { configurable: true, enumerable: true, get() { return stub; } });
+      let assigned = true;
+      try { globalThis.navigator = { userAgent: UA.safariMac, maxTouchPoints: 0 }; } catch (e) { assigned = false; }
+      assert(navigator.userAgent === UA.chromeWin, 'Object.defineProperty replaces Node\'s getter-style navigator; a plain assignment does not (assigned=' + assigned + ')');
+      const storeN = mkStore(), storageN = mem();
+      const rNav = await AL.recordShareVisit({ store: storeN, user: { ...user, uid: 'uid-win-nav' }, token: TOKEN, storage: storageN, now: t0, fetchFn, subtle });
+      assert(rNav.status === 'logged' && rNav.entry.browser === 'Chrome' && rNav.entry.os === 'Windows' && rNav.entry.device === 'Desktop', 'with no nav argument, a stubbed Windows Chrome navigator is summarised as Chrome / Windows / Desktop (got ' + [rNav.entry.browser, rNav.entry.os, rNav.entry.device].join(' / ') + ')');
+    } finally {
+      if (prev) Object.defineProperty(globalThis, 'navigator', prev);
+      else delete globalThis.navigator;
+    }
+  }
 }
 
 // -------------------------------------------------------------- viewer helpers
@@ -256,6 +284,7 @@ const fixture = {
     }
     req.continue();
   });
+  await page.setUserAgent(UA.chromeWin);
   await page.setViewport({ width: 1280, height: 860 });
   await page.goto(`http://127.0.0.1:${PORT}/index.html?test=1`, { waitUntil: 'domcontentloaded', timeout: 30000 });
   await page.waitForFunction(() => window.__TREE && window.__TREE.setShareStore, { timeout: 15000 });
@@ -281,7 +310,7 @@ const fixture = {
   assert(v1.logged.length === 1 && geoHits.length === 1, 'a share-link visit logs one entry after one location lookup');
   const e1 = v1.logged[0];
   assert(e1.city === 'Pune' && e1.region === 'Maharashtra' && e1.country === 'India' && e1.isAnonymous === true && e1.email === '' && e1.uid === 'demo-anon-1' && e1.linkId === sha6(TOKEN), 'entry: approximate place, anonymous, uid and link id');
-  assert(e1.browser === 'Chrome' && e1.os === 'Linux' && e1.device === 'Desktop', 'entry: browser, OS and device come from the real browser (' + [e1.browser, e1.os, e1.device].join(' / ') + ')');
+  assert(e1.browser === 'Chrome' && e1.os === 'Windows' && e1.device === 'Desktop', 'entry: browser, OS and device come from the page\'s fixed Windows Chrome user agent (got ' + [e1.browser, e1.os, e1.device].join(' / ') + ')');
   assert(!JSON.stringify(e1).includes(IP) && !JSON.stringify(e1).includes(TOKEN) && Object.keys(e1).every(k => AL.ACCESS_LOG_FIELDS.includes(k)), 'entry: no IP, no token, only whitelisted fields');
   const v2 = await visit({ uid: 'demo-anon-1', isAnonymous: true, email: null, displayName: null }, TOKEN);
   assert(v2.logged.length === 1 && v2.claims === 2 && geoHits.length === 1, 'a reload (second guest entry) adds no entry and makes no second lookup');
