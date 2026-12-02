@@ -5,6 +5,7 @@ import { applyHostingAuthDomain } from './firebase-config.js';
 import { computeAccessListsFromPermissions, frozenAccessListsFromMainDoc, reconcilePermissionsWithMainDoc, describeAclReport, nextArchiveRevision } from './acl-core.js';
 import { createShareStore, generateShareToken, buildShareUrl, buildGuestDocFields, publishGuestViewWithFocus, applySuggestionToState, suggestionFieldLabel, currentValueForField, suggestionAction, suggestionActionLabel, suggestionRelationLabel, describeDeleteImpact, filterPeopleForShare, personShareLabel, isWellFormedPersonId, personDisplayName, readShareFocusIdFromConfig } from './share-core.js';
 import { ACCESS_LOG_LIMIT, shareLinkId, filterVisits, visitTime, visitorLabel, visitLocation, visitDevice, isCurrentLink, UNKNOWN as VISIT_UNKNOWN } from './access-log-core.js';
+import { createPersonPicker } from './person-picker.js';
 import { configureSaveCore, LOG_CHECKPOINT_LIMIT, OFFLINE_SAVE_MESSAGE, appendChangeLogEntry, applyDomainDiffToSnap, clearAppErrorLog, compactChangeLogEvents, computeDomainDiff, deepClone, describeLogStorage, describeMainStorage, downloadAppErrorLog, entryIsRevertible, escapeHtml, extractEmbeddedLog, findRevertConflictsFromDiff, formatFirestoreError, formatStorageKb, generateId, getArchiveDocPath, getArchiveId, getArchiveLogDocPath, getArchiveLogId, getEntryDiff, getOsConfig, hasLegacySnapshots, hasUsableDiff, isOwnEchoSnapshot, jsonFitsInDoc, loadAppErrorLog, logStateFromLogDoc, mergeLogStates, miniSnapFromDiff, openFirestoreDatabase, paintStorageRow, reconstructStateBeforeEntry, recordAppError, rememberOwnStamp, reservedSizeForFields, trimChangeLogToFit, utf8ByteLength, writeArchiveAndLog } from './save-core.js';
 
     import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
@@ -3759,27 +3760,18 @@ import { configureSaveCore, LOG_CHECKPOINT_LIMIT, OFFLINE_SAVE_MESSAGE, appendCh
       if (!(shareConfigCache && shareConfigCache.token)) return '';
       return buildShareUrl(location.href, shareConfigCache.token, currentShareFocusId());
     }
-    let shareFocusQuery = null; // null = show the selected label; string = user is typing
+    // The "Center the shared tree on" picker is the shared person picker (src/person-picker.js),
+    // also used by the Kinship & Relationship Finder on the tree page. Matching stays
+    // filterPeopleForShare() so Latin and Marathi names are searched in both scripts.
+    let shareFocusPicker = null;
     function shareFocusRows(query) {
       return filterPeopleForShare(appState.persons, query);
     }
     function closeShareFocusList() {
-      const list = document.getElementById('share-focus-list');
-      const search = document.getElementById('share-focus-search');
-      if (list) { list.classList.add('hidden'); list.innerHTML = ''; }
-      if (search) search.setAttribute('aria-expanded', 'false');
+      if (shareFocusPicker) shareFocusPicker.close();
     }
     function openShareFocusList(query) {
-      const list = document.getElementById('share-focus-list');
-      const search = document.getElementById('share-focus-search');
-      if (!list) return;
-      const selected = currentShareFocusId();
-      const rows = shareFocusRows(query);
-      list.innerHTML = rows.length
-        ? rows.map(r => `<li role="option" data-share-focus-id="${escapeHtml(r.id)}" class="px-3 py-2 text-xs cursor-pointer hover:bg-parchment-100 ${r.id === selected ? 'bg-parchment-50 font-semibold text-archival-indigo' : 'text-slate-800'}" aria-selected="${r.id === selected ? 'true' : 'false'}">${escapeHtml(r.label)}</li>`).join('')
-        : '<li class="px-3 py-2 text-xs text-slate-500">No matching people</li>';
-      list.classList.remove('hidden');
-      if (search) search.setAttribute('aria-expanded', 'true');
+      if (shareFocusPicker) shareFocusPicker.open(query);
     }
     function paintShareFocusControls() {
       const id = currentShareFocusId();
@@ -3788,7 +3780,7 @@ import { configureSaveCore, LOG_CHECKPOINT_LIMIT, OFFLINE_SAVE_MESSAGE, appendCh
       const search = document.getElementById('share-focus-search');
       const selected = document.getElementById('share-focus-selected');
       const clear = document.getElementById('btn-share-focus-clear');
-      if (search && shareFocusQuery === null) search.value = label;
+      if (search && !(shareFocusPicker && shareFocusPicker.isTyping())) search.value = label;
       if (selected) selected.textContent = person
         ? ('The link opens on ' + label + '.')
         : (id ? 'That person is no longer in the tree. Visitors will get the default root.' : 'Default root of the tree');
@@ -4026,7 +4018,7 @@ import { configureSaveCore, LOG_CHECKPOINT_LIMIT, OFFLINE_SAVE_MESSAGE, appendCh
     }
     function setShareFocusPerson(id) {
       const focusPersonId = isWellFormedPersonId(id) && appState.persons[id] ? id : '';
-      shareFocusQuery = null;
+      if (shareFocusPicker) shareFocusPicker.reset();
       if (!canManageShareLink()) return null;
       if (!shareConfigCache?.token) {
         shareConfigCache = { ...(shareConfigCache || {}), ...focusCacheFields(focusPersonId) };
@@ -4212,27 +4204,25 @@ import { configureSaveCore, LOG_CHECKPOINT_LIMIT, OFFLINE_SAVE_MESSAGE, appendCh
       document.getElementById('btn-share-refresh')?.addEventListener('click', () => refreshGuestViewFromButton());
       document.getElementById('share-link-active')?.addEventListener('change', (e) => { setShareLinkActive(Boolean(e.target.checked)); });
       const focusSearch = document.getElementById('share-focus-search');
-      focusSearch?.addEventListener('focus', () => { shareFocusQuery = focusSearch.value || ''; openShareFocusList(shareFocusQuery); });
-      focusSearch?.addEventListener('input', () => { shareFocusQuery = focusSearch.value; openShareFocusList(shareFocusQuery); });
-      focusSearch?.addEventListener('keydown', (e) => {
-        if (e.key === 'Escape') { closeShareFocusList(); shareFocusQuery = null; paintShareFocusControls(); }
-      });
-      document.getElementById('share-focus-list')?.addEventListener('mousedown', (e) => {
-        const li = e.target.closest('[data-share-focus-id]');
-        if (!li) return;
-        e.preventDefault();
-        closeShareFocusList();
-        setShareFocusPerson(li.getAttribute('data-share-focus-id'));
-      });
+      const focusList = document.getElementById('share-focus-list');
+      if (focusSearch && focusList) {
+        shareFocusPicker = createPersonPicker({
+          input: focusSearch,
+          list: focusList,
+          wrap: document.getElementById('share-focus-wrap'),
+          itemAttr: 'data-share-focus-id',
+          getRows: (query) => shareFocusRows(query),
+          getSelectedId: () => currentShareFocusId(),
+          getSelectedLabel: () => {
+            const id = currentShareFocusId();
+            const person = id ? appState.persons[id] : null;
+            return person ? personShareLabel(person) : '';
+          },
+          onSelect: (id) => { setShareFocusPerson(id); },
+          optionClass: (selected) => `px-3 py-2 text-xs cursor-pointer hover:bg-parchment-100 ${selected ? 'bg-parchment-50 font-semibold text-archival-indigo' : 'text-slate-800'}`
+        });
+      }
       document.getElementById('btn-share-focus-clear')?.addEventListener('click', () => setShareFocusPerson(''));
-      document.addEventListener('mousedown', (e) => {
-        const wrap = document.getElementById('share-focus-wrap');
-        if (wrap && !wrap.contains(e.target)) {
-          closeShareFocusList();
-          shareFocusQuery = null;
-          paintShareFocusControls();
-        }
-      });
       document.getElementById('btn-share-visits-reload')?.addEventListener('click', () => loadVisits());
       document.getElementById('btn-share-visits-clear')?.addEventListener('click', () => promptClearVisits());
       document.getElementById('share-visits-search')?.addEventListener('input', () => renderVisits());

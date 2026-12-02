@@ -1129,14 +1129,18 @@
         <h3 class="font-serif font-semibold text-base text-slate-900">Kinship &amp; Relationship Finder</h3>
         <button type="button" data-close-modal="modal-kinship" aria-label="Close dialog" class="p-1 rounded-lg text-slate-400 hover:bg-parchment-100">✕</button>
       </div>
-      <div class="grid grid-cols-2 gap-2.5 text-xs">
-        <div>
-          <label for="kinship-from-select" class="block text-[11px] font-medium text-slate-600 mb-1">From Person</label>
-          <select id="kinship-from-select" class="w-full px-2.5 py-1.5 bg-parchment-50 border border-parchment-300 rounded-lg"></select>
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
+        <div id="kinship-from-wrap" class="relative">
+          <label for="kinship-from-search" class="block text-[11px] font-medium text-slate-600 mb-1">From Person</label>
+          <input id="kinship-from-select" type="hidden" value="" />
+          <input id="kinship-from-search" type="text" enterkeyhint="done" placeholder="Type a name (English / मराठी)…" aria-label="From person: type to search by English or Marathi name" aria-controls="kinship-from-list" aria-expanded="false" class="pp-input w-full px-2.5 py-1.5 bg-parchment-50 border border-parchment-300 rounded-lg" />
+          <ul id="kinship-from-list" class="hidden absolute z-30 mt-1 w-full bg-white border border-parchment-300 rounded-xl shadow-lg py-1" role="listbox" aria-label="From person matches"></ul>
         </div>
-        <div>
-          <label for="kinship-to-select" class="block text-[11px] font-medium text-slate-600 mb-1">To Person</label>
-          <select id="kinship-to-select" class="w-full px-2.5 py-1.5 bg-parchment-50 border border-parchment-300 rounded-lg"></select>
+        <div id="kinship-to-wrap" class="relative">
+          <label for="kinship-to-search" class="block text-[11px] font-medium text-slate-600 mb-1">To Person</label>
+          <input id="kinship-to-select" type="hidden" value="" />
+          <input id="kinship-to-search" type="text" enterkeyhint="done" placeholder="Type a name (English / मराठी)…" aria-label="To person: type to search by English or Marathi name" aria-controls="kinship-to-list" aria-expanded="false" class="pp-input w-full px-2.5 py-1.5 bg-parchment-50 border border-parchment-300 rounded-lg" />
+          <ul id="kinship-to-list" class="hidden absolute z-30 mt-1 w-full bg-white border border-parchment-300 rounded-xl shadow-lg py-1" role="listbox" aria-label="To person matches"></ul>
         </div>
       </div>
       <div id="kinship-result-box" aria-live="polite" class="p-3 rounded-xl bg-parchment-50 border border-parchment-300 text-xs text-slate-800"></div>

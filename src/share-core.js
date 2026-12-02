@@ -1,4 +1,4 @@
-import { applyAutoMarathiNames, applyMrSurnameRules, collectNameSearchTexts, compactMrAuto, MR_NAME_PAIRS } from './names-mr.js';
+import { applyAutoMarathiNames, applyMrSurnameRules, collectNameSearchTexts, compactMrAuto, MR_NAME_PAIRS, transliterateToMr } from './names-mr.js';
 import { ACCESS_LOG_COLLECTION, ACCESS_LOG_LIMIT } from './access-log-core.js';
 // Share links, the guest (link-visitor) view, and suggested changes.
 // Pure logic plus a small Firestore store; both pages pass in the Firestore
@@ -141,9 +141,18 @@ export function filterPeopleForShare(persons, query) {
   const rows = list.map(p => ({ id: p.id, label: personShareLabel(p), person: p }));
   rows.sort((a, b) => a.label.localeCompare(b.label, undefined, { sensitivity: 'base' }));
   if (!q) return rows;
+  // Latin typing also matches Marathi names by transliteration ("ravi" finds रवि),
+  // including people whose name was only entered in Devanagari.
+  let qMr = '';
+  if (/[a-z]/.test(q) && !/[\u0900-\u097F]/.test(q)) {
+    try { qMr = transliterateToMr(q); } catch (e) { qMr = ''; }
+    if (qMr === q) qMr = '';
+  }
   return rows.filter(r => {
     if (r.label.toLowerCase().includes(q) || r.id.toLowerCase().includes(q)) return true;
-    return collectNameSearchTexts(r.person).some(text => String(text).toLowerCase().includes(q));
+    const texts = collectNameSearchTexts(r.person).map(text => String(text).toLowerCase());
+    if (texts.some(text => text.includes(q))) return true;
+    return !!qMr && texts.some(text => text.includes(qMr));
   });
 }
 

@@ -7,7 +7,8 @@ import { applyAutoMarathiNames, applyAutoMarathiNamesToPeople, applyMrSurnameRul
 import { fetchGoogleMrSuggestions, googleMrStatusMessage } from './names-mr-google.js';
 import { computeAccessListsFromPermissions, frozenAccessListsFromMainDoc, reconcilePermissionsWithMainDoc, describeAclReport, nextArchiveRevision } from './acl-core.js';
 import { createEditLockManager } from './edit-locks.js';
-import { createShareStore, readShareTokenFromUrl, readShareFocusFromUrl, stripShareTokenFromUrl, guestStateFromDoc, buildGuestDocFields, publishGuestViewWithFocus, GUEST_TOKEN_STORAGE_KEY, SHARE_FOCUS_STORAGE_KEY, GUEST_BANNER_TEXT, SUGGESTION_FIELDS, currentValueForField, buildSuggestion, validateSuggestion, isWellFormedToken, isWellFormedPersonId, resolveShareFocusPersonId, resolveViewPersonId, applyNamePrefill, suggestionRelationLabel } from './share-core.js';
+import { createPersonPicker } from './person-picker.js';
+import { createShareStore, filterPeopleForShare, birthYearOfPerson, readShareTokenFromUrl, readShareFocusFromUrl, stripShareTokenFromUrl, guestStateFromDoc, buildGuestDocFields, publishGuestViewWithFocus, GUEST_TOKEN_STORAGE_KEY, SHARE_FOCUS_STORAGE_KEY, GUEST_BANNER_TEXT, SUGGESTION_FIELDS, currentValueForField, buildSuggestion, validateSuggestion, isWellFormedToken, isWellFormedPersonId, resolveShareFocusPersonId, resolveViewPersonId, applyNamePrefill, suggestionRelationLabel } from './share-core.js';
 import { recordShareVisit } from './access-log-core.js';
 import { configureSaveCore, LOG_CHECKPOINT_LIMIT, OFFLINE_SAVE_MESSAGE, appendChangeLogEntry, applyDomainDiffToSnap, assignLogCheckpoints, clearAppErrorLog, compactChangeLogEvents, computeDomainDiff, deepClone, describeLogStorage, describeMainStorage, entryIsRevertible, escapeHtml, extractEmbeddedLog, formatFirestoreError, formatStorageKb, generateId, getArchiveDocPath, getArchiveId, getArchiveLogDocPath, getArchiveLogId, getEntryDiff, getOsConfig, isOfflineWriteError, isOwnEchoSnapshot, jsonFitsInDoc, loadAppErrorLog, logStateFromLogDoc, mergeLogStates, openFirestoreDatabase, paintStorageRow, reconstructStateBeforeEntry, recordAppError, rememberOwnStamp, reservedSizeForFields, trimChangeLogToFit, writeArchiveAndLog } from './save-core.js';
 
@@ -7655,7 +7656,47 @@ import { configureSaveCore, LOG_CHECKPOINT_LIMIT, OFFLINE_SAVE_MESSAGE, appendCh
         closeInspector();
       });
 
-      // Kinship Modal
+      // Kinship Modal. From / To are searchable pickers (src/person-picker.js), the same
+      // component and matching (filterPeopleForShare) as the share-link person picker:
+      // type English or Marathi, arrow keys / Enter / Esc, click or tap. The hidden inputs
+      // #kinship-from-select / #kinship-to-select still hold the chosen person ids.
+      function kinshipPickerRows(query) {
+        const lang = getUiLanguage();
+        const otherLang = lang === 'mr' ? 'en' : 'mr';
+        return filterPeopleForShare(appState.persons, query).map(r => {
+          const p = r.person;
+          const label = getDisplayName(p);
+          const other = formatDisplayName(p, otherLang);
+          const year = birthYearOfPerson(p);
+          const sub = [other && other !== label && !/^Unnamed/.test(other) ? other : '', year].filter(Boolean).join(' · ');
+          return { id: p.id, label, sub };
+        });
+      }
+      function makeKinshipPicker(kind) {
+        const hidden = document.getElementById(`kinship-${kind}-select`);
+        const input = document.getElementById(`kinship-${kind}-search`);
+        const list = document.getElementById(`kinship-${kind}-list`);
+        if (!hidden || !input || !list) return null;
+        return createPersonPicker({
+          input,
+          list,
+          wrap: document.getElementById(`kinship-${kind}-wrap`),
+          itemAttr: 'data-kinship-person-id',
+          showAllOnFocus: true,
+          getRows: kinshipPickerRows,
+          getSelectedId: () => hidden.value,
+          getSelectedLabel: () => { const p = appState.persons[hidden.value]; return p ? getDisplayName(p) : ''; },
+          onSelect: (id) => { hidden.value = id; hidden.dispatchEvent(new Event('change', { bubbles: true })); },
+          emptyText: () => (getUiLanguage() === 'mr' ? 'कोणतीही व्यक्ती सापडली नाही' : 'No matching people')
+        });
+      }
+      const kinshipFromPicker = makeKinshipPicker('from');
+      const kinshipToPicker = makeKinshipPicker('to');
+      function paintKinshipPickers() {
+        if (kinshipFromPicker) kinshipFromPicker.paint();
+        if (kinshipToPicker) kinshipToPicker.paint();
+      }
+
       document.getElementById('btn-open-kinship')?.addEventListener('click', () => {
         const persons = Object.values(appState.persons);
         if (persons.length < 2) {
@@ -7664,17 +7705,18 @@ import { configureSaveCore, LOG_CHECKPOINT_LIMIT, OFFLINE_SAVE_MESSAGE, appendCh
         }
         const fromSel = document.getElementById('kinship-from-select');
         const toSel = document.getElementById('kinship-to-select');
-        const opts = persons.map(p => `<option value="${escapeAttr(p.id)}">${escapeHtml(getDisplayName(p))}</option>`).join('');
-        fromSel.innerHTML = opts;
-        toSel.innerHTML = opts;
-        if (appState.centralPersonId) fromSel.value = appState.centralPersonId;
-        if (appState.selectedPersonId && appState.selectedPersonId !== fromSel.value) {
+        fromSel.value = (appState.centralPersonId && appState.persons[appState.centralPersonId]) ? appState.centralPersonId : persons[0].id;
+        if (appState.selectedPersonId && appState.persons[appState.selectedPersonId] && appState.selectedPersonId !== fromSel.value) {
           toSel.value = appState.selectedPersonId;
-        } else if (persons[1]) {
-          toSel.value = persons[1].id;
+        } else {
+          toSel.value = (persons.find(p => p.id !== fromSel.value) || persons[1]).id;
         }
+        if (kinshipFromPicker) kinshipFromPicker.reset();
+        if (kinshipToPicker) kinshipToPicker.reset();
         updateKinshipModalPreview();
         document.getElementById('modal-kinship').classList.remove('hidden');
+        // Ready to type: put the cursor in To Person (text selected, list not opened until you type or press a key).
+        if (kinshipToPicker) kinshipToPicker.focusQuietly();
       });
 
       function updateKinshipModalPreview() {
@@ -7693,8 +7735,9 @@ import { configureSaveCore, LOG_CHECKPOINT_LIMIT, OFFLINE_SAVE_MESSAGE, appendCh
         `;
       }
 
-      document.getElementById('kinship-from-select')?.addEventListener('change', updateKinshipModalPreview);
-      document.getElementById('kinship-to-select')?.addEventListener('change', updateKinshipModalPreview);
+      const onKinshipSelectionChange = () => { paintKinshipPickers(); updateKinshipModalPreview(); };
+      document.getElementById('kinship-from-select')?.addEventListener('change', onKinshipSelectionChange);
+      document.getElementById('kinship-to-select')?.addEventListener('change', onKinshipSelectionChange);
       document.getElementById('btn-highlight-kinship')?.addEventListener('click', () => {
         const fromId = document.getElementById('kinship-from-select').value;
         const toId = document.getElementById('kinship-to-select').value;
