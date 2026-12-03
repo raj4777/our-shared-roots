@@ -41,8 +41,8 @@ const indexPath = [path.join(ROOT, 'index.html'), path.join(ROOT, 'src/index.htm
 assert(indexPath, 'index.html is present');
 const indexSrc = fs.readFileSync(indexPath, 'utf8');
 assert(treeSrc.includes("from './names-mr-google.js'"), 'tree.js imports the Google suggest helper');
-assert((treeSrc.match(/data-mr-google-btn/g) || []).length >= 1 && (indexSrc.match(/data-mr-google-btn/g) || []).length >= 4, 'inspector and Quick Edit include the Google suggest link');
-assert(/Google सुचवा \/ Correct with Google/.test(treeSrc) && /Google सुचवा \/ Correct with Google/.test(indexSrc), 'link label is Google सुचवा / Correct with Google');
+assert((treeSrc.match(/data-mr-google-btn/g) || []).length >= 1, 'the full edit panel includes the Google suggest link');
+assert(/Google सुचवा \/ Correct with Google/.test(treeSrc), 'link label is Google सुचवा / Correct with Google');
 const privateHint = ['gole', 'gaonkar'].join('') + '|' + 'mag' + 're';
 assert(!new RegExp(privateHint, 'i').test(googleSrc), 'generic Google helper does not contain private family surnames');
 
@@ -180,7 +180,7 @@ const opened = await page.evaluate((demo) => {
     fetchesOnOpen: window.__googleFetchCount
   };
 }, demo);
-assert(opened.hasGiven && opened.hasAllInspector && opened.hasQe, 'inspector and Quick Edit show the Google link under given, surname, nickname, and alt name');
+assert(opened.hasGiven && opened.hasAllInspector, 'the full edit panel shows the Google link under given, surname, nickname, and alt name');
 assert(opened.fetchesOnOpen === 0, 'opening the inspector does not call Google');
 
 const emptyClick = await page.evaluate(() => {

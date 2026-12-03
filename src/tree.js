@@ -3,7 +3,8 @@ window.OSR_APPCHECK = window.OSR_APPCHECK || { siteKey: '', enterprise: false };
 
 import { applyHostingAuthDomain } from './firebase-config.js';
 import { encodeKinshipPattern, formatMarathiKinshipSentence, formatMarathiKinshipLabel, formatMarathiSelfLabel, ageRelationFromBirthParts, EXTENDED_RELATIVE_MR } from './kinship-mr.js';
-import { applyAutoMarathiNames, applyAutoMarathiNamesToPeople, applyMrSurnameRules, collectNameSearchTexts, commitMrField, commitMrFieldsFromForm, compactMrAuto, MR_NAME_PAIRS, displayNickname, formatDisplayName, formatDisplayNameWithMaiden, mergeMarathiNameFields, transliterateToMr } from './names-mr.js';
+import { applyAutoMarathiNames, applyAutoMarathiNamesToPeople, applyMrSurnameRules, collectNameSearchTexts, commitMrField, commitMrFieldsFromForm, compactMrAuto, setMrAutoFlag, MR_NAME_PAIRS, displayNickname, formatDisplayName, formatDisplayNameWithMaiden, mergeMarathiNameFields, transliterateToMr } from './names-mr.js';
+import { DEFAULT_EDIT_SECTIONS_OPEN, EDIT_SECTIONS, PREFIX_SUGGESTIONS, SUFFIX_SUGGESTIONS, WIZARD_STEPS, canSaveWizard, nameWithPrefix, prefixLabel, titlesSummary, completeStep, createWizardState, impliedLivingForRelation, impliedSexForRelation, livingLabel as wzLivingLabel, normalizeSectionOpenMap, reopenStep, sectionSummary, sexLabel as wzSexLabel, stepIsFilled, visibleSteps, wizardIsDirty, wizardStepSummary, wt } from './edit-wizard.js';
 import { fetchGoogleMrSuggestions, googleMrStatusMessage } from './names-mr-google.js';
 import { computeAccessListsFromPermissions, frozenAccessListsFromMainDoc, reconcilePermissionsWithMainDoc, describeAclReport, nextArchiveRevision } from './acl-core.js';
 import { createEditLockManager } from './edit-locks.js';
@@ -191,7 +192,25 @@ import { configureSaveCore, LOG_CHECKPOINT_LIMIT, OFFLINE_SAVE_MESSAGE, appendCh
         inviteRoleEdit: 'Edit',
         createInvite: 'Create invite',
         copyLink: 'Copy invite text',
-        inviteOpenMail: 'Open in email app'
+        inviteOpenMail: 'Open in email app',
+        close: 'Close',
+        editProfile: 'Edit profile',
+        givenName: 'First (and middle) name',
+        surname: 'Last name',
+        nickname: 'Nickname',
+        sex: 'Sex',
+        sexMale: 'Male',
+        sexFemale: 'Female',
+        sexUnknown: 'Unknown',
+        livingStatus: 'Living status',
+        living: 'Living',
+        deceased: 'Deceased',
+        statusUnknown: 'Unknown',
+        openFullEdit: 'Open full edit panel →',
+        unsavedTitle: 'Discard unsaved changes?',
+        unsavedBody: 'You have unsaved edits. If you leave now, those changes will be lost.',
+        unsavedDiscard: 'Discard',
+        unsavedKeep: 'Keep editing'
       },
       hi: {
         langName: 'हिन्दी',
@@ -236,7 +255,25 @@ import { configureSaveCore, LOG_CHECKPOINT_LIMIT, OFFLINE_SAVE_MESSAGE, appendCh
         inviteRoleEdit: 'संपादन',
         createInvite: 'आमंत्रण बनाएँ',
         copyLink: 'आमंत्रण पाठ कॉपी करें',
-        inviteOpenMail: 'ईमेल ऐप में खोलें'
+        inviteOpenMail: 'ईमेल ऐप में खोलें',
+        close: 'बंद करें',
+        editProfile: 'प्रोफ़ाइल संपादित करें',
+        givenName: 'पहला (और मध्य) नाम',
+        surname: 'उपनाम',
+        nickname: 'उपनाम (निकनेम)',
+        sex: 'लिंग',
+        sexMale: 'पुरुष',
+        sexFemale: 'महिला',
+        sexUnknown: 'अज्ञात',
+        livingStatus: 'जीवित स्थिति',
+        living: 'जीवित',
+        deceased: 'दिवंगत',
+        statusUnknown: 'अज्ञात',
+        openFullEdit: 'पूरा संपादन पैनल खोलें →',
+        unsavedTitle: 'बिना सहेजे बदलाव छोड़ें?',
+        unsavedBody: 'आपके कुछ बदलाव सहेजे नहीं गए हैं। अभी गए तो वे बदलाव खो जाएँगे।',
+        unsavedDiscard: 'छोड़ें',
+        unsavedKeep: 'संपादन जारी रखें'
       },
       mr: {
         langName: 'मराठी',
@@ -281,7 +318,25 @@ import { configureSaveCore, LOG_CHECKPOINT_LIMIT, OFFLINE_SAVE_MESSAGE, appendCh
         inviteRoleEdit: 'संपादन',
         createInvite: 'आमंत्रण तयार करा',
         copyLink: 'आमंत्रण मजकूर कॉपी करा',
-        inviteOpenMail: 'ईमेल अॅपमध्ये उघडा'
+        inviteOpenMail: 'ईमेल अॅपमध्ये उघडा',
+        close: 'बंद करा',
+        editProfile: 'प्रोफाइल संपादित करा',
+        givenName: 'पहिले (आणि मधले) नाव',
+        surname: 'आडनाव',
+        nickname: 'टोपणनाव',
+        sex: 'लिंग',
+        sexMale: 'पुरुष',
+        sexFemale: 'स्त्री',
+        sexUnknown: 'अज्ञात',
+        livingStatus: 'जिवंत स्थिती',
+        living: 'जिवंत',
+        deceased: 'दिवंगत',
+        statusUnknown: 'अज्ञात',
+        openFullEdit: 'संपूर्ण संपादन पॅनेल उघडा →',
+        unsavedTitle: 'जतन न केलेले बदल रद्द करायचे?',
+        unsavedBody: 'तुमचे काही बदल जतन झालेले नाहीत. आता निघालात तर ते बदल गमावले जातील.',
+        unsavedDiscard: 'सोडून द्या',
+        unsavedKeep: 'संपादन सुरू ठेवा'
       }
     };
 
@@ -1103,7 +1158,7 @@ import { configureSaveCore, LOG_CHECKPOINT_LIMIT, OFFLINE_SAVE_MESSAGE, appendCh
     }
 
     function qeReadDate(name) {
-      const box = document.querySelector(`#modal-quick-edit [data-qe-date="${name}"]`);
+      const box = document.querySelector(`#form-edit-person-profile [data-qe-date="${name}"], #modal-quick-edit [data-qe-date="${name}"], [data-qe-date="${name}"]`);
       if (!box) return '';
       return qeToDateString({
         mode: box.querySelector('[data-qe-mode]')?.value || 'exact',
@@ -1134,7 +1189,9 @@ import { configureSaveCore, LOG_CHECKPOINT_LIMIT, OFFLINE_SAVE_MESSAGE, appendCh
 
     function qeFillAffixSelect(sel, options, current) {
       if (!sel) return;
-      sel.innerHTML = qeOptionList(options, current || '');
+      // The edit panel now uses a text box with suggestions (so डॉ. can be typed);
+      // a <select> is still filled with its options.
+      if (sel.tagName === 'SELECT') sel.innerHTML = qeOptionList(options, current || '');
       sel.value = current || '';
     }
 
@@ -1238,10 +1295,334 @@ import { configureSaveCore, LOG_CHECKPOINT_LIMIT, OFFLINE_SAVE_MESSAGE, appendCh
       return blocks.join('');
     }
 
+    function normalizeLivingStatus(value) {
+      if (value === 'deceased' || value === 'unknown' || value === 'living') return value;
+      return 'living';
+    }
+
+    function syncLivingFields(root) {
+      const scope = root || document;
+      const raw = scope.querySelector('input[name="qeLiving"]:checked')?.value
+        || scope.querySelector('[name="livingStatus"]')?.value
+        || '';
+      const deceased = raw === 'deceased';
+      scope.querySelector('#qe-living-fields')?.classList.toggle('hidden', deceased);
+      scope.querySelector('#qe-death-fields')?.classList.toggle('hidden', !deceased);
+    }
+
     function qeSyncLivingUi() {
-      const living = document.querySelector('#form-quick-edit input[name="qeLiving"]:checked')?.value !== 'deceased';
-      document.getElementById('qe-living-fields')?.classList.toggle('hidden', !living);
-      document.getElementById('qe-death-fields')?.classList.toggle('hidden', living);
+      syncLivingFields(document.getElementById('form-quick-edit') || document);
+      syncLivingFields(document.getElementById('form-edit-person-profile') || document);
+    }
+
+    function snapshotEditorFields(root) {
+      if (!root) return '';
+      const rows = [];
+      root.querySelectorAll('input, select, textarea').forEach((el) => {
+        if (el.disabled && !el.name && !el.id) return;
+        const key = el.name || el.id || el.getAttribute('data-qe-mode') || el.getAttribute('data-qe-date') || '';
+        if (!key && el.type === 'hidden') return;
+        if (el.type === 'radio' || el.type === 'checkbox') {
+          rows.push(`${key}:${el.value}:${el.checked ? '1' : '0'}`);
+        } else {
+          rows.push(`${key}=${el.value == null ? '' : String(el.value)}`);
+        }
+      });
+      return rows.join('\n');
+    }
+
+    let quickEditSnapshot = '';
+    let inspectorEditSnapshot = '';
+    let inspectorDirtyPersonId = null;
+    let pendingInspectorCarry = null;
+    let unsavedResolver = null;
+
+    function quickEditIsDirty() {
+      if (!quickEditIsOpen()) return false;
+      const form = document.getElementById('form-quick-edit');
+      if (!form || !quickEditSnapshot) return false;
+      return snapshotEditorFields(form) !== quickEditSnapshot;
+    }
+
+    function inspectorEditIsDirty() {
+      if (!uiState.inspectorOpen || uiState.inspectorTab !== 'edit') return false;
+      const form = document.getElementById('form-edit-person-profile');
+      if (!form || !inspectorEditSnapshot) return false;
+      if (inspectorDirtyPersonId && inspectorDirtyPersonId !== appState.selectedPersonId) return false;
+      return snapshotEditorFields(form) !== inspectorEditSnapshot;
+    }
+
+    function clearInspectorEditSnapshot() {
+      inspectorEditSnapshot = '';
+      inspectorDirtyPersonId = null;
+    }
+
+    function captureQuickEditSnapshot() {
+      const form = document.getElementById('form-quick-edit');
+      quickEditSnapshot = form ? snapshotEditorFields(form) : '';
+    }
+
+    function captureInspectorEditSnapshot(personId) {
+      const form = document.getElementById('form-edit-person-profile');
+      inspectorEditSnapshot = form ? snapshotEditorFields(form) : '';
+      inspectorDirtyPersonId = personId || appState.selectedPersonId || null;
+    }
+
+    function settleUnsavedDialog(discard) {
+      const modal = document.getElementById('modal-unsaved');
+      if (modal) modal.classList.add('hidden');
+      const resolve = unsavedResolver;
+      unsavedResolver = null;
+      if (resolve) resolve(Boolean(discard));
+    }
+
+    function confirmDiscardUnsaved() {
+      if (unsavedResolver) return unsavedResolver.pending || Promise.resolve(false);
+      const modal = document.getElementById('modal-unsaved');
+      if (!modal) return Promise.resolve(true);
+      applyI18n(modal);
+      modal.classList.remove('hidden');
+      const keep = document.getElementById('unsaved-keep');
+      if (keep) {
+        try { keep.focus(); } catch (e) {}
+      }
+      const pending = new Promise((resolve) => {
+        unsavedResolver = (v) => resolve(v);
+      });
+      return pending;
+    }
+
+    function initUnsavedDialog() {
+      const modal = document.getElementById('modal-unsaved');
+      if (!modal || modal.dataset.unsavedReady) return;
+      modal.dataset.unsavedReady = '1';
+      document.getElementById('unsaved-discard')?.addEventListener('click', (e) => {
+        e.preventDefault();
+        settleUnsavedDialog(true);
+      });
+      const keep = (e) => {
+        e.preventDefault();
+        settleUnsavedDialog(false);
+      };
+      document.getElementById('unsaved-keep')?.addEventListener('click', keep);
+      modal.addEventListener('click', (e) => {
+        if (e.target && e.target.closest && e.target.closest('[data-unsaved-keep]')) keep(e);
+      });
+    }
+
+    function requestCloseQuickEdit() {
+      if (!quickEditIsOpen()) return Promise.resolve(true);
+      if (!quickEditIsDirty()) {
+        closeQuickEditModal();
+        return Promise.resolve(true);
+      }
+      return confirmDiscardUnsaved().then((discard) => {
+        if (!discard) return false;
+        closeQuickEditModal();
+        return true;
+      });
+    }
+
+    function inspectorAddWizardDirty() {
+      return Boolean(uiState.addWizard && uiState.inspectorOpen && uiState.inspectorTab === 'add' && addWizardIsDirtyNow());
+    }
+
+    function requestLeaveInspectorEdit() {
+      if (!inspectorEditIsDirty() && !inspectorAddWizardDirty()) {
+        uiState.addWizard = null;
+        return Promise.resolve(true);
+      }
+      return confirmDiscardUnsaved().then((discard) => {
+        if (!discard) return false;
+        clearInspectorEditSnapshot();
+        uiState.addWizard = null;
+        return true;
+      });
+    }
+
+    function requestCloseInspector() {
+      if (!inspectorEditIsDirty() && !inspectorAddWizardDirty()) {
+        closeInspector();
+        return Promise.resolve(true);
+      }
+      return requestLeaveInspectorEdit().then((ok) => {
+        if (ok) closeInspector();
+        return ok;
+      });
+    }
+
+    function readQuickEditIdentity() {
+      return {
+        given: (document.getElementById('qe-given')?.value || ''),
+        surname: (document.getElementById('qe-surname')?.value || ''),
+        nickname: (document.getElementById('qe-nickname')?.value || ''),
+        sex: document.querySelector('#form-quick-edit input[name="qeSex"]:checked')?.value || 'U',
+        livingStatus: normalizeLivingStatus(document.querySelector('#form-quick-edit input[name="qeLiving"]:checked')?.value)
+      };
+    }
+
+    function applyIdentityToInspectorForm(values) {
+      const form = document.getElementById('form-edit-person-profile');
+      if (!form || !values) return;
+      const set = (sel, val) => {
+        const el = form.querySelector(sel);
+        if (el) el.value = val == null ? '' : val;
+      };
+      set('#insp-given, [name="given"]', values.given);
+      set('#insp-surname, [name="surname"]', values.surname);
+      set('#insp-nickname, [name="nickname"]', values.nickname);
+      set('#insp-sex, [name="sex"]', values.sex || 'U');
+      set('#insp-living-status, [name="livingStatus"]', normalizeLivingStatus(values.livingStatus));
+      ['given', 'surname', 'nickname'].forEach((n) => refreshNameExtras(form, n));
+      syncLivingFields(form);
+    }
+
+    async function openFullEditFromQuick() {
+      const id = quickEditPersonId || appState.selectedPersonId;
+      const values = readQuickEditIdentity();
+      const dirty = quickEditIsDirty();
+      // Transfer typed values without saving — a Save here would commit a
+      // partial person (and an undo step) before the user finished dates,
+      // unions, and Marathi in the full panel.
+      closeQuickEditModal();
+      if (!id) return;
+      pendingInspectorCarry = dirty ? values : null;
+      openInspector(id, 'edit');
+    }
+
+    function onPersonEditorChange(e) {
+      const t = e.target;
+      if (!t) return;
+      if (t.name === 'qeLiving' || t.name === 'livingStatus') {
+        syncLivingFields(t.closest('form') || document);
+      }
+      if (t.hasAttribute && t.hasAttribute('data-qe-union-status')) {
+        const block = t.closest('[data-qe-union]');
+        if (block) {
+          const st = normalizeUnionStatus(t.value);
+          const head = block.querySelector('[data-qe-union-heading]');
+          if (head) head.textContent = unionSpouseHeading(st);
+          block.querySelector('[data-qe-divorce-fields]')?.classList.toggle('hidden', !unionShowsDivorceFields(st));
+        }
+      }
+      const dateBox = t.closest && t.closest('[data-qe-date]');
+      if (dateBox) {
+        if (t.hasAttribute('data-qe-mode')) qeSyncDateUi(dateBox);
+        if (dateBox.getAttribute('data-qe-date') === 'birth') qeSyncBirthHidden();
+      }
+    }
+
+    function fillInspectorVitalAndFamily(person) {
+      if (!person) return;
+      const form = document.getElementById('form-edit-person-profile');
+      if (!form) return;
+      const birt = (person.events || []).find((e) => e && e.type === 'BIRT') || {};
+      const deat = (person.events || []).find((e) => e && e.type === 'DEAT') || {};
+      const buri = (person.events || []).find((e) => e && e.type === 'BURI') || {};
+      qeFillAffixSelect(document.getElementById('qe-prefix'), QE_PREFIX_OPTIONS, person.prefix || '');
+      qeFillAffixSelect(document.getElementById('qe-suffix'), QE_SUFFIX_OPTIONS, person.suffix || '');
+      const birthHost = document.getElementById('qe-birth-date');
+      if (birthHost) birthHost.innerHTML = qeDateControlsHtml('birth', birt.date || '');
+      const birthPlace = document.getElementById('qe-birth-place');
+      if (birthPlace) birthPlace.value = birt.place || '';
+      qeSyncBirthHidden();
+      const email = document.getElementById('qe-email');
+      if (email) email.value = (person.emails && person.emails[0]) || '';
+      const deathHost = document.getElementById('qe-death-date');
+      if (deathHost) deathHost.innerHTML = qeDateControlsHtml('death', deat.date || '');
+      const deathPlace = document.getElementById('qe-death-place');
+      if (deathPlace) deathPlace.value = deat.place || '';
+      const deathCause = document.getElementById('qe-death-cause');
+      if (deathCause) deathCause.value = deat.cause || '';
+      const burial = document.getElementById('qe-burial-place');
+      if (burial) burial.value = buri.place || '';
+      const parentsEl = document.getElementById('qe-parents');
+      if (parentsEl) parentsEl.innerHTML = qeParentLinksHtml(person);
+      const spousesEl = document.getElementById('qe-spouses');
+      if (spousesEl) spousesEl.innerHTML = qeSpouseBlockHtml(person);
+      syncLivingFields(form);
+    }
+
+    function applyEditorVitalAndFamily(s, id, root) {
+      const p = s.persons[id];
+      if (!p || !root) return;
+      const prefix = (root.querySelector('#qe-prefix')?.value || '').trim();
+      const suffix = (root.querySelector('#qe-suffix')?.value || '').trim();
+      p.prefix = prefix;
+      p.suffix = suffix;
+      if (!p.prefix) delete p.prefix;
+      if (!p.suffix) delete p.suffix;
+      qeSyncBirthHidden();
+      const birthDate = qeReadDate('birth');
+      const birthPlace = (root.querySelector('#qe-birth-place')?.value || '').trim();
+      const email = (root.querySelector('#qe-email')?.value || '').trim().toLowerCase();
+      const deathDate = qeReadDate('death');
+      const deathPlace = (root.querySelector('#qe-death-place')?.value || '').trim();
+      const deathCause = (root.querySelector('#qe-death-cause')?.value || '').trim();
+      const burialPlace = (root.querySelector('#qe-burial-place')?.value || '').trim();
+      const livingStatus = normalizeLivingStatus(
+        root.querySelector('[name="livingStatus"]')?.value
+        || root.querySelector('input[name="qeLiving"]:checked')?.value
+      );
+      const birt = qeEnsureEvent(p, 'BIRT');
+      birt.date = birthDate;
+      birt.place = birthPlace;
+      qeClearEmptyEvent(p, 'BIRT');
+      if (livingStatus !== 'deceased') {
+        if (email) {
+          p.emails = p.emails || [];
+          if (!p.emails.some((em) => em.toLowerCase() === email)) p.emails.unshift(email);
+          else p.emails = [email, ...p.emails.filter((em) => em.toLowerCase() !== email)];
+        }
+      } else {
+        const deat = qeEnsureEvent(p, 'DEAT');
+        deat.date = deathDate;
+        deat.place = deathPlace;
+        if (deathCause) deat.cause = deathCause; else delete deat.cause;
+        if (burialPlace) {
+          const buri = qeEnsureEvent(p, 'BURI');
+          buri.place = burialPlace;
+        } else {
+          qeClearEmptyEvent(p, 'BURI');
+        }
+        qeClearEmptyEvent(p, 'DEAT');
+      }
+      const unions = [...root.querySelectorAll('[data-qe-union]')].map((block) => {
+        const famId = block.getAttribute('data-qe-union');
+        const status = normalizeUnionStatus(block.querySelector('[data-qe-union-status]')?.value);
+        return {
+          id: famId,
+          status,
+          marriageDate: qeReadDate('marr-' + famId),
+          marriagePlace: (block.querySelector('[data-qe-union-place]')?.value || '').trim(),
+          divorceDate: qeReadDate('div-' + famId),
+          divorcePlace: (block.querySelector('[data-qe-divorce-place]')?.value || '').trim()
+        };
+      });
+      unions.forEach((row) => {
+        const fam = s.families[row.id];
+        if (!fam) return;
+        fam.status = row.status;
+        fam.marriageDate = row.marriageDate;
+        fam.marriagePlace = row.marriagePlace;
+        if (unionShowsDivorceFields(row.status)) {
+          fam.divorceDate = row.divorceDate;
+          fam.divorcePlace = row.divorcePlace;
+        }
+      });
+      const linkages = [...root.querySelectorAll('[data-qe-linkage]')].map((el) => ({
+        famId: el.getAttribute('data-qe-linkage-fam'),
+        childId: el.getAttribute('data-qe-linkage-child'),
+        linkage: normalizeLinkage(el.value)
+      }));
+      linkages.forEach((row) => {
+        const family = s.families[row.famId];
+        if (!family || !row.childId) return;
+        family.children = family.children || [];
+        const rec = family.children.find((c) => c.personId === row.childId);
+        if (rec) rec.linkage = row.linkage;
+        else family.children.push({ personId: row.childId, linkage: row.linkage });
+      });
     }
 
     function qeSyncBirthHidden() {
@@ -1270,53 +1651,24 @@ import { configureSaveCore, LOG_CHECKPOINT_LIMIT, OFFLINE_SAVE_MESSAGE, appendCh
     }
 
     function fillQuickEditForm(person) {
-      const birt = (person.events || []).find((e) => e && e.type === 'BIRT') || {};
-      const deat = (person.events || []).find((e) => e && e.type === 'DEAT') || {};
-      const buri = (person.events || []).find((e) => e && e.type === 'BURI') || {};
       document.getElementById('qe-name-heading').textContent = getDisplayNameWithMaiden(person);
       qeSetAvatar(person);
       const sex = person.sex === 'M' || person.sex === 'F' ? person.sex : 'U';
       document.querySelectorAll('#form-quick-edit input[name="qeSex"]').forEach((el) => { el.checked = el.value === sex; });
       document.getElementById('qe-given').value = person.given || '';
       document.getElementById('qe-surname').value = person.surname || '';
-      document.getElementById('qe-alt').value = person.altName || '';
-      document.getElementById('qe-nickname').value = person.nickname || '';
-      const qeGivenMr = document.getElementById('qe-given-mr');
-      const qeSurnameMr = document.getElementById('qe-surname-mr');
-      const qeNickMr = document.getElementById('qe-nickname-mr');
-      const qeAltMr = document.getElementById('qe-alt-mr');
-      if (qeGivenMr) qeGivenMr.value = person.givenMr || '';
-      if (qeSurnameMr) qeSurnameMr.value = person.surnameMr || '';
-      if (qeNickMr) qeNickMr.value = person.nicknameMr || '';
-      if (qeAltMr) qeAltMr.value = person.altNameMr || '';
-      qeFillAffixSelect(document.getElementById('qe-prefix'), QE_PREFIX_OPTIONS, person.prefix || '');
-      qeFillAffixSelect(document.getElementById('qe-suffix'), QE_SUFFIX_OPTIONS, person.suffix || '');
-      document.getElementById('qe-birth-date').innerHTML = qeDateControlsHtml('birth', birt.date || '');
-      document.getElementById('qe-birth-place').value = birt.place || '';
-      qeSyncBirthHidden();
-      const living = person.livingStatus === 'deceased' ? 'deceased' : 'living';
+      const nick = document.getElementById('qe-nickname');
+      if (nick) nick.value = person.nickname || '';
+      const living = normalizeLivingStatus(person.livingStatus);
       document.querySelectorAll('#form-quick-edit input[name="qeLiving"]').forEach((el) => { el.checked = el.value === living; });
-      document.getElementById('qe-email').value = (person.emails && person.emails[0]) || '';
-      document.getElementById('qe-death-date').innerHTML = qeDateControlsHtml('death', deat.date || '');
-      document.getElementById('qe-death-place').value = deat.place || '';
-      document.getElementById('qe-death-cause').value = deat.cause || '';
-      document.getElementById('qe-burial-place').value = buri.place || '';
-      const parentsEl = document.getElementById('qe-parents');
-      if (parentsEl) parentsEl.innerHTML = qeParentLinksHtml(person);
-      document.getElementById('qe-spouses').innerHTML = qeSpouseBlockHtml(person);
-      qeSyncLivingUi();
     }
 
     function setQuickEditEditable(editable) {
       const form = document.getElementById('form-quick-edit');
       if (!form) return;
       form.querySelectorAll('input, select, textarea').forEach((el) => { el.disabled = !editable; });
-      form.querySelectorAll('[data-mr-suggest]').forEach((el) => { el.disabled = !editable; });
-      form.querySelectorAll('[data-mr-google-btn]').forEach((el) => { el.disabled = !editable; });
-      const ok = document.getElementById('btn-qe-ok');
-      const invite = document.getElementById('btn-qe-invite');
-      if (ok) ok.classList.toggle('hidden', !editable);
-      if (invite) invite.disabled = !editable;
+      const save = document.getElementById('btn-qe-save') || document.getElementById('btn-qe-ok');
+      if (save) save.classList.toggle('hidden', !editable);
     }
 
     function openQuickEditModal(personId) {
@@ -1329,7 +1681,11 @@ import { configureSaveCore, LOG_CHECKPOINT_LIMIT, OFFLINE_SAVE_MESSAGE, appendCh
       fillQuickEditForm(person);
       const editable = canEditTree();
       setQuickEditEditable(editable);
+      const scroller = document.querySelector('#form-quick-edit .overflow-y-auto');
+      if (scroller) scroller.scrollTop = 0;
       modal.classList.remove('hidden');
+      applyI18n(modal);
+      captureQuickEditSnapshot();
       applyEditLockUi();
       const focusEl = document.getElementById('qe-given');
       if (focusEl && editable) {
@@ -1339,12 +1695,15 @@ import { configureSaveCore, LOG_CHECKPOINT_LIMIT, OFFLINE_SAVE_MESSAGE, appendCh
 
     function closeQuickEditModal() {
       const modal = document.getElementById('modal-quick-edit');
+      if (unsavedResolver) settleUnsavedDialog(false);
       if (!modal || modal.classList.contains('hidden')) {
         quickEditPersonId = null;
+        quickEditSnapshot = '';
         return;
       }
       modal.classList.add('hidden');
       quickEditPersonId = null;
+      quickEditSnapshot = '';
       applyEditLockUi();
     }
 
@@ -1352,103 +1711,21 @@ import { configureSaveCore, LOG_CHECKPOINT_LIMIT, OFFLINE_SAVE_MESSAGE, appendCh
       if (!canEditTree()) return;
       const id = quickEditPersonId || appState.selectedPersonId;
       if (!id || !appState.persons[id]) return;
-      qeSyncBirthHidden();
       const given = (document.getElementById('qe-given')?.value || '').trim();
       const surname = (document.getElementById('qe-surname')?.value || '').trim();
-      const altName = (document.getElementById('qe-alt')?.value || '').trim();
       const nickname = (document.getElementById('qe-nickname')?.value || '').trim();
-      const prefix = (document.getElementById('qe-prefix')?.value || '').trim();
-      const suffix = (document.getElementById('qe-suffix')?.value || '').trim();
       const sex = document.querySelector('#form-quick-edit input[name="qeSex"]:checked')?.value || 'U';
-      const livingStatus = document.querySelector('#form-quick-edit input[name="qeLiving"]:checked')?.value || 'living';
-      const birthDate = qeReadDate('birth');
-      const birthPlace = (document.getElementById('qe-birth-place')?.value || '').trim();
-      const form = document.getElementById('form-quick-edit');
-      const email = (document.getElementById('qe-email')?.value || '').trim().toLowerCase();
-      const deathDate = qeReadDate('death');
-      const deathPlace = (document.getElementById('qe-death-place')?.value || '').trim();
-      const deathCause = (document.getElementById('qe-death-cause')?.value || '').trim();
-      const burialPlace = (document.getElementById('qe-burial-place')?.value || '').trim();
-      const unions = [...document.querySelectorAll('#qe-spouses [data-qe-union]')].map((block) => {
-        const id = block.getAttribute('data-qe-union');
-        const status = normalizeUnionStatus(block.querySelector('[data-qe-union-status]')?.value);
-        return {
-          id,
-          status,
-          marriageDate: qeReadDate('marr-' + id),
-          marriagePlace: (block.querySelector('[data-qe-union-place]')?.value || '').trim(),
-          divorceDate: qeReadDate('div-' + id),
-          divorcePlace: (block.querySelector('[data-qe-divorce-place]')?.value || '').trim()
-        };
-      });
-      const linkages = [...document.querySelectorAll('#form-quick-edit [data-qe-linkage]')].map((el) => ({
-        famId: el.getAttribute('data-qe-linkage-fam'),
-        childId: el.getAttribute('data-qe-linkage-child'),
-        linkage: normalizeLinkage(el.value)
-      }));
+      const livingStatus = normalizeLivingStatus(document.querySelector('#form-quick-edit input[name="qeLiving"]:checked')?.value);
       commitMutation('Updated profile', (s) => {
         const p = s.persons[id];
         if (!p) return;
         p.given = given;
         p.surname = surname;
-        p.altName = altName;
-        p.prefix = prefix;
-        p.suffix = suffix;
         p.nickname = nickname;
-        if (!p.prefix) delete p.prefix;
-        if (!p.suffix) delete p.suffix;
         if (!p.nickname) delete p.nickname;
-        const qeForm = document.getElementById('form-quick-edit');
-        commitMrFieldsFromForm(p, {
-          givenMr: document.getElementById('qe-given-mr')?.value,
-          surnameMr: document.getElementById('qe-surname-mr')?.value,
-          nicknameMr: document.getElementById('qe-nickname-mr')?.value,
-          altNameMr: document.getElementById('qe-alt-mr')?.value
-        }, { forceManual: mrManualFlagsFrom(qeForm) });
         p.sex = sex;
         p.livingStatus = livingStatus;
-        const birt = qeEnsureEvent(p, 'BIRT');
-        birt.date = birthDate;
-        birt.place = birthPlace;
-        qeClearEmptyEvent(p, 'BIRT');
-        if (livingStatus === 'living') {
-          if (email) {
-            p.emails = p.emails || [];
-            if (!p.emails.some((em) => em.toLowerCase() === email)) p.emails.unshift(email);
-            else p.emails = [email, ...p.emails.filter((em) => em.toLowerCase() !== email)];
-          }
-        } else {
-          const deat = qeEnsureEvent(p, 'DEAT');
-          deat.date = deathDate;
-          deat.place = deathPlace;
-          if (deathCause) deat.cause = deathCause; else delete deat.cause;
-          if (burialPlace) {
-            const buri = qeEnsureEvent(p, 'BURI');
-            buri.place = burialPlace;
-          } else {
-            qeClearEmptyEvent(p, 'BURI');
-          }
-          qeClearEmptyEvent(p, 'DEAT');
-        }
-        unions.forEach((row) => {
-          const fam = s.families[row.id];
-          if (!fam) return;
-          fam.status = row.status;
-          fam.marriageDate = row.marriageDate;
-          fam.marriagePlace = row.marriagePlace;
-          if (unionShowsDivorceFields(row.status)) {
-            fam.divorceDate = row.divorceDate;
-            fam.divorcePlace = row.divorcePlace;
-          }
-        });
-        linkages.forEach((row) => {
-          const family = s.families[row.famId];
-          if (!family || !row.childId) return;
-          family.children = family.children || [];
-          const rec = family.children.find((c) => c.personId === row.childId);
-          if (rec) rec.linkage = row.linkage;
-          else family.children.push({ personId: row.childId, linkage: row.linkage });
-        });
+        applyAutoMarathiNames(p);
       });
       closeQuickEditModal();
       renderAll();
@@ -1554,6 +1831,7 @@ import { configureSaveCore, LOG_CHECKPOINT_LIMIT, OFFLINE_SAVE_MESSAGE, appendCh
     }
 
     function initQuickEdit() {
+      initUnsavedDialog();
       const modal = document.getElementById('modal-quick-edit');
       const form = document.getElementById('form-quick-edit');
       if (!modal || !form || modal.dataset.qeReady) return;
@@ -1561,21 +1839,20 @@ import { configureSaveCore, LOG_CHECKPOINT_LIMIT, OFFLINE_SAVE_MESSAGE, appendCh
       modal.addEventListener('click', (e) => {
         if (e.target.closest && e.target.closest('[data-qe-cancel]')) {
           e.preventDefault();
-          closeQuickEditModal();
+          requestCloseQuickEdit();
         }
       });
       document.getElementById('btn-qe-close')?.addEventListener('click', (e) => {
         e.preventDefault();
-        closeQuickEditModal();
+        requestCloseQuickEdit();
       });
       document.getElementById('btn-qe-more')?.addEventListener('click', (e) => {
         e.preventDefault();
-        const id = quickEditPersonId || appState.selectedPersonId;
-        closeQuickEditModal();
-        if (!id) return;
-        openInspector(id, 'edit');
+        openFullEditFromQuick();
       });
-      document.getElementById('btn-qe-invite')?.addEventListener('click', (e) => {
+      document.addEventListener('click', (e) => {
+        const invite = e.target && e.target.closest && e.target.closest('#btn-qe-invite');
+        if (!invite) return;
         e.preventDefault();
         qeInviteToSite();
       });
@@ -1583,25 +1860,8 @@ import { configureSaveCore, LOG_CHECKPOINT_LIMIT, OFFLINE_SAVE_MESSAGE, appendCh
         e.preventDefault();
         saveQuickEdit();
       });
-      form.addEventListener('change', (e) => {
-        const t = e.target;
-        if (!t) return;
-        if (t.name === 'qeLiving') qeSyncLivingUi();
-        if (t.hasAttribute && t.hasAttribute('data-qe-union-status')) {
-          const block = t.closest('[data-qe-union]');
-          if (block) {
-            const st = normalizeUnionStatus(t.value);
-            const head = block.querySelector('[data-qe-union-heading]');
-            if (head) head.textContent = unionSpouseHeading(st);
-            block.querySelector('[data-qe-divorce-fields]')?.classList.toggle('hidden', !unionShowsDivorceFields(st));
-          }
-        }
-        const dateBox = t.closest && t.closest('[data-qe-date]');
-        if (dateBox) {
-          if (t.hasAttribute('data-qe-mode')) qeSyncDateUi(dateBox);
-          if (dateBox.getAttribute('data-qe-date') === 'birth') qeSyncBirthHidden();
-        }
-      });
+      form.addEventListener('change', onPersonEditorChange);
+      document.getElementById('inspector-body')?.addEventListener('change', onPersonEditorChange);
     }
 
     function computeAgeYears(birthDateStr, targetDateStr = null) {
@@ -1820,7 +2080,11 @@ import { configureSaveCore, LOG_CHECKPOINT_LIMIT, OFFLINE_SAVE_MESSAGE, appendCh
       highlightedKinship: null,
       // Focus (accordion) view: only the focused person's line is expanded.
       focusMode: true,
-      focusPersonId: null
+      focusPersonId: null,
+      // Edit panel: which click-to-edit sections are open (remembered between renders).
+      editSections: { ...DEFAULT_EDIT_SECTIONS_OPEN },
+      // Add-person wizard in the Add tab (null when not adding).
+      addWizard: null
     };
     // Screenshot mode was removed. Drop leftover flags so a restored uiState
     // object can never keep the tree in a redacted state.
@@ -2613,7 +2877,7 @@ import { configureSaveCore, LOG_CHECKPOINT_LIMIT, OFFLINE_SAVE_MESSAGE, appendCh
         body.prepend(banner);
         if (editing) {
           const scope = body.id === 'qe-lock-slot' ? qeModal : body;
-          scope.querySelectorAll('input, select, textarea, button[type="submit"], #btn-qe-ok, #btn-qe-invite').forEach(el => {
+          scope.querySelectorAll('input, select, textarea, button[type="submit"], #btn-qe-save, #btn-qe-ok, #btn-qe-invite').forEach(el => {
             if (el.closest('[data-edit-lock-banner]') || el.disabled) return;
             el.disabled = true;
             el.setAttribute('data-lock-disabled', '1');
@@ -5467,11 +5731,13 @@ import { configureSaveCore, LOG_CHECKPOINT_LIMIT, OFFLINE_SAVE_MESSAGE, appendCh
         const isCentral = appState.centralPersonId === id;
         const isKin = activePersonIds.has(id);
         const displayName = getDisplayName(p);
+        // Card name carries the title (Dr. / डॉ.) in the UI language.
+        const cardName = nameWithPrefix(p, displayName, getUiLanguage());
         const lifespanStr = getCardLifespanLabel(p);
         const nickStr = displayNickname(p, getUiLanguage());
         const nickLabel = nickStr ? '"' + nickStr + '"' : '';
         const deceasedLabel = getDeceasedLabel(p);
-        const cardAria = [displayName, nickLabel, lifespanStr, deceasedLabel].filter(Boolean).join(', ');
+        const cardAria = [cardName, nickLabel, lifespanStr, deceasedLabel].filter(Boolean).join(', ');
 
         const focusView = isFocusViewActive();
         const isFocusPerson = focusView && id === getFocusPersonId();
@@ -5501,7 +5767,7 @@ import { configureSaveCore, LOG_CHECKPOINT_LIMIT, OFFLINE_SAVE_MESSAGE, appendCh
         const portraitUrl = p.photoUrl ? safeImageUrl(p.photoUrl) : '';
         const className = `person-card absolute bg-white border-[1.5px] ${cardBorder} rounded-xl shadow-2xs cursor-pointer flex items-center z-10 ${isSelected ? 'selected' : ''} ${isCentral ? 'central-person' : ''} ${isKin ? 'kinship-highlight' : ''}`;
         const style = `left:${pos.x}px; top:${pos.y}px; width:${CARD_W}px; height:${CARD_H}px;`;
-        const sig = [displayName, nickLabel, lifespanStr, deceasedLabel, cardAria, isSelected ? '1' : '0', isCentral ? '1' : '0', isKin ? '1' : '0', hasParentBranch ? '1' : '0', isFocusPerson ? '1' : '0', isBranchCollapsed ? '1' : '0', branchTitle, cardBorder, avatarRing, portraitUrl, p.sex || '', canEditTree() ? '1' : '0'].join('\u0001');
+        const sig = [cardName, nickLabel, lifespanStr, deceasedLabel, cardAria, isSelected ? '1' : '0', isCentral ? '1' : '0', isKin ? '1' : '0', hasParentBranch ? '1' : '0', isFocusPerson ? '1' : '0', isBranchCollapsed ? '1' : '0', branchTitle, cardBorder, avatarRing, portraitUrl, p.sex || '', canEditTree() ? '1' : '0'].join('\u0001');
         const inner = `
             ${hasParentBranch ? `
               <button
@@ -5532,8 +5798,8 @@ import { configureSaveCore, LOG_CHECKPOINT_LIMIT, OFFLINE_SAVE_MESSAGE, appendCh
             </div>
 
             <div class="card-text w-full min-w-0">
-              <div class="card-name font-sans font-semibold text-slate-900">
-                ${escapeHtml(displayName)}
+              <div class="card-name font-sans font-semibold text-slate-900" title="${escapeAttr(cardName)}">
+                ${escapeHtml(cardName)}
               </div>
               ${nickLabel ? `<div class="card-nickname">${escapeHtml(nickLabel)}</div>` : ''}
               <div class="card-lifespan text-slate-500">
@@ -5757,12 +6023,15 @@ import { configureSaveCore, LOG_CHECKPOINT_LIMIT, OFFLINE_SAVE_MESSAGE, appendCh
     /* =====================================================================
      * 9. REDESIGNED PERSON PROFILE EXTENSION SHEET
      * ===================================================================== */
-    function openInspector(personId, tabName = null) {
+    function openInspectorNow(personId, tabName = null) {
       if (!isAuthorizedViewer()) return;
       if (personId && appState.persons[personId]) {
         appState.selectedPersonId = personId;
       }
       if (tabName) uiState.inspectorTab = tabName;
+      if (uiState.addWizard && (uiState.inspectorTab !== 'add' || appState.selectedPersonId !== uiState.addWizard.anchorId)) {
+        uiState.addWizard = null;
+      }
       const drawer = document.getElementById('inspector-drawer');
       if (!uiState.inspectorOpen && document.activeElement && !drawer.contains(document.activeElement)) {
         inspectorReturnFocus = document.activeElement;
@@ -5772,9 +6041,29 @@ import { configureSaveCore, LOG_CHECKPOINT_LIMIT, OFFLINE_SAVE_MESSAGE, appendCh
       drawer.inert = false;
       renderAll();
     }
+    function openInspector(personId, tabName = null) {
+      const wiz = uiState.addWizard;
+      const leavingWizard = Boolean(wiz) && (
+        (personId && personId !== wiz.anchorId) || (tabName && tabName !== 'add')
+      );
+      const leavingDirty = (inspectorEditIsDirty() && (
+        (personId && inspectorDirtyPersonId && personId !== inspectorDirtyPersonId)
+        || (tabName && tabName !== 'edit')
+      )) || (leavingWizard && inspectorAddWizardDirty());
+      if (leavingDirty) {
+        requestLeaveInspectorEdit().then((ok) => {
+          if (ok) openInspectorNow(personId, tabName);
+        });
+        return;
+      }
+      openInspectorNow(personId, tabName);
+    }
 
     let inspectorReturnFocus = null;
     function closeInspector() {
+      if (unsavedResolver) settleUnsavedDialog(false);
+      clearInspectorEditSnapshot();
+      uiState.addWizard = null;
       uiState.inspectorOpen = false;
       const drawer = document.getElementById('inspector-drawer');
       const hadFocus = drawer.contains(document.activeElement);
@@ -5799,6 +6088,1019 @@ import { configureSaveCore, LOG_CHECKPOINT_LIMIT, OFFLINE_SAVE_MESSAGE, appendCh
         }
       });
     }
+
+    function mrGoogleSuggestHtml(mrField, fromName) {
+      return `<div class="mt-1" data-mr-google-wrap data-mr-google="${escapeAttr(mrField)}" data-mr-from="${escapeAttr(fromName)}">
+                <button type="button" class="p-0 bg-transparent border-0 shadow-none font-normal" data-mr-google-btn>Google सुचवा / Correct with Google</button>
+                <div class="mt-1 text-[11px] text-slate-600 hidden" data-mr-google-status role="status"></div>
+                <div class="mt-1 flex flex-wrap gap-1" data-mr-google-chips></div>
+              </div>`;
+    }
+
+    function editSectionFamilyCounts(person) {
+      let parents = 0;
+      let spouses = 0;
+      let children = 0;
+      if (!person) return { parents, spouses, children };
+      Object.values(appState.families || {}).forEach((f) => {
+        if (!f) return;
+        if ((f.children || []).some((c) => c && c.personId === person.id)) {
+          parents += [f.partner1Id, f.partner2Id].filter((id) => id && appState.persons[id]).length;
+        }
+        if (f.partner1Id === person.id || f.partner2Id === person.id) {
+          const sp = f.partner1Id === person.id ? f.partner2Id : f.partner1Id;
+          if (sp && appState.persons[sp]) spouses += 1;
+          children += (f.children || []).filter((c) => c && appState.persons[c.personId]).length;
+        }
+      });
+      return { parents, spouses, children };
+    }
+
+    function editSummaryCtx(person) {
+      return {
+        formatDate: (d) => formatDisplayDate(d, 'short'),
+        familyCounts: editSectionFamilyCounts(person)
+      };
+    }
+
+    function editSectionOpenMap() {
+      if (!uiState.editSections || typeof uiState.editSections !== 'object') uiState.editSections = { ...DEFAULT_EDIT_SECTIONS_OPEN };
+      return uiState.editSections;
+    }
+
+    // One click-to-edit section: a read-only summary button, and the form body
+    // that only shows while the section is open. Inputs always stay in the DOM so
+    // a Save of the whole form keeps untouched sections as-is.
+    function editSectionHtml(key, person, editable, bodyHtml) {
+      const lang = getUiLanguage();
+      const open = Boolean(editable && editSectionOpenMap()[key]);
+      const title = wt('sec_' + key, lang);
+      const sum = sectionSummary(key, person, lang, editSummaryCtx(person));
+      const bodyId = 'osr-sec-' + key;
+      const inner = `
+                  <span class="osr-sec-title" id="osr-sec-title-${key}">${escapeHtml(title)}</span>
+                  <span class="osr-sec-summary${sum.empty ? ' is-empty' : ''}" data-section-summary="${key}">${escapeHtml(sum.text)}</span>`;
+      const head = editable
+        ? `<button type="button" class="osr-sec-head" data-edit-section-toggle="${key}" aria-expanded="${open ? 'true' : 'false'}" aria-controls="${bodyId}">${inner}
+                  <span class="sr-only" data-section-action-label>${escapeHtml(wt(open ? 'closeSection' : 'editSection', lang, { section: title }))}</span>
+                  <span class="osr-sec-action" aria-hidden="true" data-section-action-icon>${open ? '⌃' : '✎'}</span>
+                </button>`
+        : `<div class="osr-sec-head osr-sec-head-static">${inner}</div>`;
+      return `
+              <section class="osr-sec${open ? ' is-open' : ''}" data-edit-section="${key}" aria-labelledby="osr-sec-title-${key}">
+                ${head}
+                <div id="${bodyId}" class="osr-sec-body space-y-3${open ? '' : ' hidden'}" data-edit-section-body="${key}" role="group" aria-labelledby="osr-sec-title-${key}">
+                  ${bodyHtml}
+                </div>
+              </section>`;
+    }
+
+    // One Marathi spelling box with a single "सुचवा ▾" menu that holds both the
+    // transliteration refill and the Google lookup (no link under every box).
+    function mrSpellRowHtml({ id, name, from, label, value, disabled, lang, inputClass }) {
+      const menuId = id + '-menu';
+      return `
+                <div class="osr-mr-row" data-mr-google-wrap data-mr-google="${escapeAttr(name)}" data-mr-from="${escapeAttr(from)}">
+                  <label class="osr-field-label" for="${id}">${escapeHtml(label)}</label>
+                  <div class="flex gap-1 items-stretch">
+                    <input id="${id}" name="${escapeAttr(name)}" type="text" lang="mr" autocomplete="off" value="${escapeAttr(value || '')}" ${disabled ? 'disabled' : ''} class="min-w-0 flex-1 ${inputClass}">
+                    ${disabled ? '' : `<div class="osr-mr-menu-wrap">
+                      <button type="button" class="osr-mr-menu-btn" data-mr-menu-toggle aria-haspopup="menu" aria-expanded="false" aria-controls="${menuId}" aria-label="${escapeAttr(wt('suggestMenu', lang, { field: label }))}">${escapeHtml(wt('suggest', lang))}<span aria-hidden="true"> ▾</span></button>
+                      <div id="${menuId}" class="osr-mr-menu hidden" role="menu" data-mr-menu>
+                        <button type="button" role="menuitem" class="osr-mr-menu-item" data-mr-suggest="${escapeAttr(name)}" data-mr-from="${escapeAttr(from)}">${escapeHtml(wt('suggestAgain', lang))}</button>
+                        <button type="button" role="menuitem" class="osr-mr-menu-item" data-mr-google-btn>Google सुचवा / Correct with Google</button>
+                      </div>
+                    </div>`}
+                  </div>
+                  <div class="mt-1 text-[11px] text-slate-600 hidden" data-mr-google-status role="status"></div>
+                  <div class="mt-1 flex flex-wrap gap-1" data-mr-google-chips></div>
+                </div>`;
+    }
+
+    function mrPreviewText(givenMr, surnameMr, lang) {
+      const t = [givenMr, surnameMr].map((x) => String(x || '').trim()).filter(Boolean).join(' ');
+      return t || wt('mrPending', lang);
+    }
+
+    // Below the one given-name box: the Marathi spelling as text (boxes behind a
+    // link), the surname as text with a pencil, and the optional
+    // "Nickname, title & suffix" group, closed until clicked.
+    function nameExtrasHtml(cfg) {
+      const { idp, lang, disabled, inputClass, values: v, ids, names, withMaiden, withExtraMr } = cfg;
+      const open = cfg.open || {};
+      const dis = disabled ? 'disabled' : '';
+      const esc = escapeHtml;
+      const surname = String(v.surname || '').trim();
+      const maiden = withMaiden ? String((lang === 'mr' ? v.altNameMr || v.altName : v.altName) || '').trim() : '';
+      const surnameShown = String((lang === 'mr' ? v.surnameMr || v.surname : v.surname) || '').trim();
+      const mrRows = [
+        mrSpellRowHtml({ id: ids.givenMr, name: 'givenMr', from: 'given', label: wt('givenMr', lang), value: v.givenMr, disabled, lang, inputClass }),
+        mrSpellRowHtml({ id: ids.surnameMr, name: 'surnameMr', from: 'surname', label: wt('surnameMr', lang), value: v.surnameMr, disabled, lang, inputClass })
+      ];
+      if (withExtraMr) {
+        mrRows.push(mrSpellRowHtml({ id: ids.nicknameMr, name: 'nicknameMr', from: 'nickname', label: lang === 'mr' ? 'मराठी टोपणनाव' : 'Marathi nickname', value: v.nicknameMr, disabled, lang, inputClass }));
+        mrRows.push(mrSpellRowHtml({ id: ids.altNameMr, name: 'altNameMr', from: 'altName', label: lang === 'mr' ? 'मराठी माहेरचे आडनाव' : 'Marathi maiden / birth surname', value: v.altNameMr, disabled, lang, inputClass }));
+      }
+      const prefixOpts = [...PREFIX_SUGGESTIONS[lang === 'mr' ? 'mr' : 'en'], ...PREFIX_SUGGESTIONS[lang === 'mr' ? 'en' : 'mr']];
+      const tSum = titlesSummary(v, lang);
+      const label = (forId, text) => `<label class="osr-field-label" for="${forId}">${esc(text)}</label>`;
+      return `
+              <div class="osr-name-extras" data-name-extras="${idp}">
+                <p class="osr-mr-preview">
+                  <span class="osr-mr-preview-label">${esc(wt('mrSpelling', lang))}:</span>
+                  <span lang="mr" data-mr-preview-text>${esc(mrPreviewText(v.givenMr, v.surnameMr, lang))}</span>
+                  <button type="button" class="osr-link-btn" data-osr-disclose="mr" aria-expanded="${open.mr ? 'true' : 'false'}" aria-controls="${idp}-mr-block">${esc(wt('editMrSpelling', lang))}</button>
+                </p>
+                <div id="${idp}-mr-block" class="osr-disclose-block grid grid-cols-1 gap-2${open.mr ? '' : ' hidden'}" data-disclose-block="mr">
+                  ${mrRows.join('')}
+                </div>
+                <div class="osr-surname-line">
+                  <span class="osr-inline-label">${esc(wt('surname', lang))}</span>
+                  <span class="osr-surname-text${surnameShown ? '' : ' is-empty'}" data-surname-text>${esc(surnameShown || wt('noSurname', lang))}</span>
+                  ${maiden ? `<span class="osr-surname-maiden" data-maiden-text>(${esc(wt('maiden', lang))}: ${esc(maiden)})</span>` : ''}
+                  <button type="button" class="osr-pencil-btn" data-osr-disclose="surname" aria-expanded="${open.surname ? 'true' : 'false'}" aria-controls="${idp}-surname-block" aria-label="${escapeAttr(wt('editSurname', lang))}" title="${escapeAttr(wt('editSurname', lang))}">✎</button>
+                </div>
+                <div id="${idp}-surname-block" class="osr-disclose-block grid ${withMaiden ? 'grid-cols-2' : 'grid-cols-1'} gap-2${open.surname ? '' : ' hidden'}" data-disclose-block="surname">
+                  <div>${label(ids.surname, wt('surname', lang))}
+                    <input id="${ids.surname}" name="${names.surname}" type="text" autocomplete="off" value="${escapeAttr(surname)}" ${dis} class="${inputClass}"></div>
+                  ${withMaiden ? `<div>${label(ids.altName, wt('maiden', lang))}
+                    <input id="${ids.altName}" name="${names.altName}" type="text" autocomplete="off" value="${escapeAttr(v.altName || '')}" ${dis} class="${inputClass}"></div>` : ''}
+                </div>
+                <button type="button" class="osr-titles-toggle" data-osr-disclose="titles" aria-expanded="${open.titles ? 'true' : 'false'}" aria-controls="${idp}-titles-block">
+                  <span aria-hidden="true" class="osr-titles-plus">${open.titles ? '−' : '+'}</span>
+                  <span class="osr-titles-name">${esc(wt('titlesSection', lang))}</span>
+                  <span class="osr-titles-summary" data-titles-summary>${esc(tSum)}</span>
+                </button>
+                <div id="${idp}-titles-block" class="osr-disclose-block grid grid-cols-2 gap-2${open.titles ? '' : ' hidden'}" data-disclose-block="titles" role="group" aria-label="${escapeAttr(wt('titlesSection', lang))}">
+                  <div>${label(ids.prefix, wt('prefix', lang))}
+                    <input id="${ids.prefix}" name="${names.prefix}" type="text" autocomplete="off" list="${idp}-prefix-options" value="${escapeAttr(v.prefix || '')}" ${dis} class="${inputClass}">
+                    <datalist id="${idp}-prefix-options">${prefixOpts.map((o) => `<option value="${escapeAttr(o)}"></option>`).join('')}</datalist></div>
+                  <div>${label(ids.suffix, wt('suffix', lang))}
+                    <input id="${ids.suffix}" name="${names.suffix}" type="text" autocomplete="off" list="${idp}-suffix-options" value="${escapeAttr(v.suffix || '')}" ${dis} class="${inputClass}">
+                    <datalist id="${idp}-suffix-options">${SUFFIX_SUGGESTIONS.map((o) => `<option value="${escapeAttr(o)}"></option>`).join('')}</datalist></div>
+                  <div class="col-span-2">${label(ids.nickname, wt('nickname', lang))}
+                    <input id="${ids.nickname}" name="${names.nickname}" type="text" autocomplete="off" value="${escapeAttr(v.nickname || '')}" ${dis} class="${inputClass}"></div>
+                </div>
+              </div>`;
+    }
+
+    // Keeps the plain-text lines (Marathi spelling, surname, titles) in step
+    // with the boxes. In the edit panel it also fills the Marathi spelling live
+    // while it still matches the automatic spelling of the previous English text.
+    function refreshNameExtras(form, changedName) {
+      if (!form) return;
+      const lang = getUiLanguage();
+      const val = (n) => { const el = form.querySelector(`[name="${n}"]`); return el ? String(el.value || '') : ''; };
+      const isWizard = form.id === 'form-add-wizard';
+      if (!isWizard && ['given', 'surname', 'nickname', 'altName'].includes(changedName)) {
+        const latinEl = form.querySelector(`[name="${changedName}"]`);
+        const mrEl = form.querySelector(`[name="${changedName}Mr"]`);
+        if (latinEl && mrEl && mrEl.dataset.mrManual !== '1') {
+          const sexEl = form.querySelector('select[name="sex"]');
+          const opts = { sex: sexEl ? sexEl.value : '', field: changedName };
+          const prevLatin = latinEl.dataset.prevLatin != null ? latinEl.dataset.prevLatin : latinEl.defaultValue;
+          const prevAuto = String(prevLatin || '').trim() ? transliterateToMr(String(prevLatin).trim(), opts) : '';
+          const cur = String(mrEl.value || '').trim();
+          if (!cur || cur === prevAuto) {
+            const latin = String(latinEl.value || '').trim();
+            mrEl.value = latin ? transliterateToMr(latin, opts) : '';
+          }
+          latinEl.dataset.prevLatin = latinEl.value;
+        }
+      }
+      const preview = form.querySelector('[data-mr-preview-text]');
+      if (preview) preview.textContent = mrPreviewText(val('givenMr'), val('surnameMr'), lang);
+      const sText = form.querySelector('[data-surname-text]');
+      if (sText) {
+        const shown = String((lang === 'mr' ? val('surnameMr') || val('surname') : val('surname')) || '').trim();
+        sText.textContent = shown || wt('noSurname', lang);
+        sText.classList.toggle('is-empty', !shown);
+      }
+      const tSum = form.querySelector('[data-titles-summary]');
+      if (tSum) {
+        const pre = form.querySelector('[name="qePrefix"], [name="prefix"]');
+        const suf = form.querySelector('[name="qeSuffix"], [name="suffix"]');
+        tSum.textContent = titlesSummary({
+          prefix: pre ? pre.value : '', suffix: suf ? suf.value : '',
+          nickname: val('nickname'), nicknameMr: val('nicknameMr')
+        }, lang);
+      }
+    }
+
+    function toggleNameDisclosure(btn) {
+      const id = btn.getAttribute('aria-controls');
+      const block = id ? document.getElementById(id) : null;
+      if (!block) return;
+      const opening = block.classList.contains('hidden');
+      block.classList.toggle('hidden', !opening);
+      btn.setAttribute('aria-expanded', opening ? 'true' : 'false');
+      const key = btn.getAttribute('data-osr-disclose');
+      if (key === 'titles') {
+        const plus = btn.querySelector('.osr-titles-plus');
+        if (plus) plus.textContent = opening ? '−' : '+';
+      }
+      const wiz = uiState.addWizard;
+      if (wiz && btn.closest('#form-add-wizard')) {
+        wiz.open = wiz.open || {};
+        wiz.open[key] = opening;
+      }
+      if (opening) {
+        const first = block.querySelector('input:not([type="hidden"]):not([disabled])');
+        if (first) { try { first.focus(); } catch (e) {} }
+      }
+    }
+
+    function closeMrMenus(except) {
+      document.querySelectorAll('[data-mr-menu]:not(.hidden)').forEach((m) => {
+        if (m === except) return;
+        m.classList.add('hidden');
+        const t = m.parentElement && m.parentElement.querySelector('[data-mr-menu-toggle]');
+        if (t) t.setAttribute('aria-expanded', 'false');
+      });
+    }
+
+    function inspectorEditFormHtml(person, editable) {
+      const dis = editable ? '' : 'disabled';
+      const lang = getUiLanguage();
+      const L = (en, mr) => (lang === 'mr' ? mr : en);
+      const inp = 'w-full min-h-[44px] px-2.5 py-1.5 text-xs bg-white border border-stone-300 rounded-lg focus:ring-2 focus:ring-archival-indigo/30 focus:border-archival-indigo';
+      const field = (id, name, label, value, extra = '') => `
+                <div>
+                  <label class="block text-[11px] font-medium text-slate-600 mb-1" for="${id}">${label}</label>
+                  <input id="${id}" name="${name}" type="text" value="${escapeAttr(value || '')}" ${dis} ${extra} class="${inp}" />
+                </div>`;
+      const mrRow = (id, name, from, label, value) => `
+                <div>
+                  <label class="block text-[11px] font-medium text-slate-600 mb-1" for="${id}">${label}</label>
+                  <div class="flex gap-1">
+                    <input id="${id}" name="${name}" type="text" lang="mr" value="${escapeAttr(value || '')}" ${dis} class="min-w-0 flex-1 ${inp}" />
+                    ${editable ? `<button type="button" class="shrink-0 px-2 py-1 text-[10px] font-semibold text-slate-700 bg-white border border-stone-300 rounded-lg min-h-[44px]" data-mr-suggest="${name}" data-mr-from="${from}" title="Fill from the Latin name">${L('Suggest again', 'पुन्हा सुचवा')}</button>` : ''}
+                  </div>
+                  ${editable ? mrGoogleSuggestHtml(name, from) : ''}
+                </div>`;
+      const identityBody = `
+              ${field('insp-given', 'given', L('Given Name', 'पहिले नाव'), person.given || '', 'autocomplete="off" aria-required="true"')}
+              ${nameExtrasHtml({
+                idp: 'insp', lang, disabled: !editable, inputClass: inp,
+                values: person,
+                ids: { surname: 'insp-surname', altName: 'insp-alt', prefix: 'qe-prefix', suffix: 'qe-suffix', nickname: 'insp-nickname',
+                  givenMr: 'insp-given-mr', surnameMr: 'insp-surname-mr', nicknameMr: 'insp-nickname-mr', altNameMr: 'insp-alt-mr' },
+                names: { surname: 'surname', altName: 'altName', prefix: 'qePrefix', suffix: 'qeSuffix', nickname: 'nickname' },
+                withMaiden: true, withExtraMr: true,
+                open: { surname: !String(person.surname || '').trim() }
+              })}
+              <div>
+                <label class="block text-[11px] font-medium text-slate-600 mb-1" for="insp-sex">${L('Sex', 'लिंग')}</label>
+                <select id="insp-sex" name="sex" ${dis} class="${inp}">
+                  <option value="M" ${person.sex === 'M' ? 'selected' : ''}>${L('Male (M)', 'पुरुष (M)')}</option>
+                  <option value="F" ${person.sex === 'F' ? 'selected' : ''}>${L('Female (F)', 'स्त्री (F)')}</option>
+                  <option value="U" ${person.sex === 'U' || (person.sex !== 'M' && person.sex !== 'F') ? 'selected' : ''}>${L('Unknown (U)', 'अज्ञात (U)')}</option>
+                </select>
+              </div>`;
+      const birthBody = `
+              <div>
+                <label class="block text-[11px] font-medium text-slate-600 mb-1">${L('Birth', 'जन्म')}</label>
+                <div id="qe-birth-date"></div>
+                <input type="hidden" id="qe-birth-date-hidden" name="qeBirthDate" value="">
+                <label class="block text-[11px] font-medium text-slate-600 mb-1 mt-2" for="qe-birth-place">${L('Birth place', 'जन्म ठिकाण')}</label>
+                <input id="qe-birth-place" name="qeBirthPlace" type="text" autocomplete="off" ${dis} class="${inp}">
+              </div>`;
+      const statusBody = `
+              <div class="grid grid-cols-2 gap-2">
+                <div>
+                  <label class="block text-[11px] font-medium text-slate-600 mb-1" for="insp-living-status">${L('Living Status', 'जिवंत स्थिती')}</label>
+                  <select id="insp-living-status" name="livingStatus" ${dis} class="${inp}">
+                    <option value="living" ${normalizeLivingStatus(person.livingStatus) === 'living' ? 'selected' : ''}>${L('Living', 'जिवंत')}</option>
+                    <option value="deceased" ${person.livingStatus === 'deceased' ? 'selected' : ''}>${L('Deceased', 'दिवंगत')}</option>
+                    <option value="unknown" ${person.livingStatus === 'unknown' ? 'selected' : ''}>${L('Unknown', 'अज्ञात')}</option>
+                  </select>
+                </div>
+              </div>
+              <div id="qe-death-fields" class="hidden space-y-2">
+                <div>
+                  <label class="block text-[11px] font-medium text-slate-600 mb-1">${L('Death', 'मृत्यू')}</label>
+                  <div id="qe-death-date"></div>
+                </div>
+                <label class="block text-[11px] font-medium text-slate-600 mb-1" for="qe-death-place">${L('Death place', 'मृत्यू ठिकाण')}</label>
+                <input id="qe-death-place" name="qeDeathPlace" type="text" autocomplete="off" ${dis} class="${inp}">
+                <label class="block text-[11px] font-medium text-slate-600 mb-1" for="qe-death-cause">${L('Cause of death', 'मृत्यूचे कारण')}</label>
+                <input id="qe-death-cause" name="qeDeathCause" type="text" autocomplete="off" ${dis} class="${inp}">
+                <label class="block text-[11px] font-medium text-slate-600 mb-1" for="qe-burial-place">${L('Burial place', 'अंत्यसंस्काराचे ठिकाण')}</label>
+                <input id="qe-burial-place" name="qeBurialPlace" type="text" autocomplete="off" ${dis} class="${inp}">
+              </div>`;
+      const portraitBody = `
+              <div>
+                <label class="block text-[11px] font-medium text-slate-600 mb-1" for="insp-photo-url">${L('Portrait Photo URL', 'फोटोची लिंक')}</label>
+                ${editable ? `<div class="flex flex-wrap gap-1.5 mb-1.5">
+                  <button type="button" class="js-photo-camera px-3 py-2 min-h-[44px] rounded-lg bg-white border border-stone-300 text-xs font-semibold text-slate-800" data-i18n="takePhoto">Take photo</button>
+                  <button type="button" class="js-photo-gallery px-3 py-2 min-h-[44px] rounded-lg bg-white border border-stone-300 text-xs font-semibold text-slate-800" data-i18n="chooseGallery">Choose from gallery</button>
+                </div>` : ''}
+                <input id="insp-photo-url" name="photoUrl" type="url" placeholder="https://..." value="${escapeAttr(person.photoUrl || '')}" ${dis} class="${inp}" />
+                ${isBlockedImageUrl(person.photoUrl) ? `<p class="text-[11px] text-amber-900 leading-relaxed">${escapeHtml(describeBlockedImageUrl(person.photoUrl))}</p>` : ''}
+              </div>
+              <div>
+                <label class="block text-[11px] font-medium text-slate-600 mb-1" for="insp-bio">${L('Biography', 'चरित्र')}</label>
+                <textarea id="insp-bio" name="bio" rows="3" ${dis} class="${inp}">${escapeHtml(person.bio || '')}</textarea>
+              </div>`;
+      const contactBody = `
+              <div id="qe-living-fields">
+                <label class="block text-[11px] font-medium text-slate-600 mb-1" for="qe-email">${L('Email', 'ईमेल')}</label>
+                <div class="flex flex-wrap gap-2">
+                  <input id="qe-email" name="qeEmail" type="email" autocomplete="off" placeholder="relative@example.com" ${dis} class="flex-1 min-w-0 ${inp}">
+                  ${editable ? `<button type="button" id="btn-qe-invite" class="px-3 py-2 min-h-[44px] rounded-lg border border-stone-300 text-xs font-semibold text-slate-700 bg-white">Invite to join site</button>` : ''}
+                </div>
+                <p class="mt-1 text-[11px] text-slate-500">${L('Saves the address on this person and opens a mail draft. Email is not sent automatically.', 'हा पत्ता या व्यक्तीवर जतन होतो आणि मेल मसुदा उघडतो. ईमेल आपोआप पाठवला जात नाही.')}</p>
+              </div>`;
+      const familyBody = `
+              <div id="qe-parents" class="space-y-3"></div>
+              <div id="qe-spouses" class="space-y-3"></div>`;
+      const open = editSectionOpenMap();
+      const openTitles = EDIT_SECTIONS.filter((k) => open[k]).map((k) => wt('sec_' + k, lang));
+      return `
+          <div class="p-4 space-y-4">
+            <form id="form-edit-person-profile" class="bg-stone-50 p-3.5 rounded-2xl border border-stone-200" data-edit-sections>
+              <div class="text-[11px] font-bold uppercase tracking-wider text-slate-600 mb-2">${L('Edit Identity &amp; Biography', 'ओळख आणि चरित्र संपादित करा')}</div>
+              ${editSectionHtml('identity', person, editable, identityBody)}
+              ${editSectionHtml('birth', person, editable, birthBody)}
+              ${editSectionHtml('status', person, editable, statusBody)}
+              ${editSectionHtml('portrait', person, editable, portraitBody)}
+              ${editSectionHtml('contact', person, editable, contactBody)}
+              ${editSectionHtml('family', person, editable, familyBody)}
+              ${editable ? `
+              <div class="osr-savebar${openTitles.length ? '' : ' hidden'}" data-edit-savebar role="group" aria-label="${escapeAttr(L('Save or cancel changes', 'बदल जतन करा किंवा रद्द करा'))}">
+                <span class="osr-savebar-hint" data-edit-savebar-hint>${escapeHtml(wt('editing', lang, { sections: openTitles.join(', ') }))}</span>
+                <button type="button" class="osr-btn osr-btn-ghost" data-edit-cancel>${escapeHtml(wt('cancel', lang))}</button>
+                <button type="submit" class="osr-btn osr-btn-primary" data-edit-save>${escapeHtml(wt('save', lang))}</button>
+              </div>` : ''}
+            </form>
+          </div>`;
+    }
+
+
+    /* ---- Click-to-edit sections in the side-panel Edit tab -------------- */
+    const editSectionDefaults = new WeakMap();
+    let pendingEditSectionFocus = null;
+
+    function captureEditSectionDefaults() {
+      const form = document.getElementById('form-edit-person-profile');
+      if (!form) return;
+      form.querySelectorAll('input, select, textarea').forEach((el) => {
+        editSectionDefaults.set(el, { v: el.value, c: el.checked, m: (el.dataset && el.dataset.mrManual) || '' });
+      });
+    }
+
+    function editSectionBody(key) {
+      return document.querySelector(`#form-edit-person-profile [data-edit-section-body="${key}"]`);
+    }
+
+    function editSectionIsDirty(key) {
+      const body = editSectionBody(key);
+      if (!body) return false;
+      return [...body.querySelectorAll('input, select, textarea')].some((el) => {
+        const d = editSectionDefaults.get(el);
+        if (!d) return false;
+        if (el.type === 'radio' || el.type === 'checkbox') return el.checked !== d.c;
+        return el.value !== d.v;
+      });
+    }
+
+    function restoreEditSection(key) {
+      const form = document.getElementById('form-edit-person-profile');
+      const body = editSectionBody(key);
+      if (!form || !body) return;
+      body.querySelectorAll('input, select, textarea').forEach((el) => {
+        const d = editSectionDefaults.get(el);
+        if (!d) return;
+        if (el.type === 'radio' || el.type === 'checkbox') el.checked = d.c;
+        else el.value = d.v;
+        if (el.dataset) {
+          if (d.m) el.dataset.mrManual = d.m;
+          else delete el.dataset.mrManual;
+        }
+      });
+      body.querySelectorAll('[data-qe-date]').forEach((box) => qeSyncDateUi(box));
+      body.querySelectorAll('[data-mr-google-chips]').forEach((box) => { box.innerHTML = ''; });
+      body.querySelectorAll('[name="given"], [name="surname"], [name="nickname"], [name="altName"]').forEach((el) => { if (el.dataset) delete el.dataset.prevLatin; });
+      refreshNameExtras(form, '');
+      syncLivingFields(form);
+      qeSyncBirthHidden();
+    }
+
+    function paintEditSections(form) {
+      if (!form) return;
+      const map = editSectionOpenMap();
+      const lang = getUiLanguage();
+      const openTitles = [];
+      form.querySelectorAll('[data-edit-section]').forEach((sec) => {
+        const key = sec.getAttribute('data-edit-section');
+        const open = Boolean(map[key]);
+        const title = wt('sec_' + key, lang);
+        if (open) openTitles.push(title);
+        sec.classList.toggle('is-open', open);
+        sec.querySelector('[data-edit-section-body]')?.classList.toggle('hidden', !open);
+        const head = sec.querySelector('[data-edit-section-toggle]');
+        if (head) head.setAttribute('aria-expanded', open ? 'true' : 'false');
+        const label = sec.querySelector('[data-section-action-label]');
+        if (label) label.textContent = wt(open ? 'closeSection' : 'editSection', lang, { section: title });
+        const icon = sec.querySelector('[data-section-action-icon]');
+        if (icon) icon.textContent = open ? '⌃' : '✎';
+      });
+      const bar = form.querySelector('[data-edit-savebar]');
+      if (bar) {
+        bar.classList.toggle('hidden', openTitles.length === 0);
+        const hint = bar.querySelector('[data-edit-savebar-hint]');
+        if (hint) hint.textContent = wt('editing', lang, { sections: openTitles.join(', ') });
+      }
+    }
+
+    function focusFirstField(root) {
+      if (!root) return;
+      const el = root.querySelector('input:not([type="hidden"]):not([disabled]), select:not([disabled]), textarea:not([disabled])');
+      if (el) { try { el.focus({ preventScroll: false }); } catch (e) {} }
+    }
+
+    async function toggleEditSection(key) {
+      if (!canEditTree() || !EDIT_SECTIONS.includes(key)) return;
+      const form = document.getElementById('form-edit-person-profile');
+      const section = form && form.querySelector(`[data-edit-section="${key}"]`);
+      if (!section) return;
+      const map = editSectionOpenMap();
+      if (map[key]) {
+        // Closing an open section is that section's Cancel: the dirty guard applies.
+        if (editSectionIsDirty(key)) {
+          const discard = await confirmDiscardUnsaved();
+          if (!discard) return;
+          restoreEditSection(key);
+        }
+        delete map[key];
+        paintEditSections(form);
+        const head = section.querySelector('[data-edit-section-toggle]');
+        if (head) { try { head.focus(); } catch (e) {} }
+        return;
+      }
+      map[key] = true;
+      paintEditSections(form);
+      focusFirstField(section.querySelector('[data-edit-section-body]'));
+    }
+
+    async function cancelEditSections() {
+      const form = document.getElementById('form-edit-person-profile');
+      if (!form) return;
+      const map = editSectionOpenMap();
+      const openKeys = EDIT_SECTIONS.filter((k) => map[k]);
+      const dirty = inspectorEditIsDirty() || openKeys.some((k) => editSectionIsDirty(k));
+      if (dirty) {
+        const discard = await confirmDiscardUnsaved();
+        if (!discard) return;
+      }
+      clearInspectorEditSnapshot();
+      uiState.editSections = {};
+      pendingEditSectionFocus = openKeys[0] || null;
+      renderAll();
+    }
+
+    /* ---- Add-person wizard (Add tab and the +Parent/+Spouse/... actions) -- */
+    function childSurnameSource(anchor) {
+      const fam = Object.values(appState.families || {}).find((f) => f && (f.partner1Id === anchor.id || f.partner2Id === anchor.id));
+      const p1 = fam && fam.partner1Id ? appState.persons[fam.partner1Id] : null;
+      const p2 = fam && fam.partner2Id ? appState.persons[fam.partner2Id] : null;
+      return (p1 && p1.sex === 'M') ? p1 : (p2 && p2.sex === 'M') ? p2 : anchor;
+    }
+
+    // Surname smart default for the new relative, Latin and Marathi, using the
+    // same rules the tree uses when it creates the person.
+    function wizardSurnameDefaults(anchor, relType, sex) {
+      if (!anchor) return { surname: '', surnameMr: '' };
+      if (relType === 'spouse') {
+        const o = applySpouseNameDefaults(anchor, { sex: sex || 'U', surname: '', altName: '' });
+        return { surname: o.surname || '', surnameMr: o.surnameMr || '' };
+      }
+      const surname = relType === 'child'
+        ? defaultSurnameForNewChild(anchor, appState, '')
+        : String(anchor.surname || '').trim();
+      const source = relType === 'child' ? childSurnameSource(anchor) : anchor;
+      const scratch = { sex: sex || 'U', surname, altName: '', mrAuto: {} };
+      applyMrSurnameRules(scratch, { surname, altName: '' }, { sourcePerson: source });
+      return { surname, surnameMr: scratch.surnameMr || '' };
+    }
+
+    function openAddWizard(anchorId, relType) {
+      const anchor = appState.persons[anchorId];
+      if (!anchor || !canEditTree()) return;
+      if (!['parent', 'spouse', 'child', 'sibling'].includes(relType)) return;
+      const begin = () => {
+        const sex = impliedSexForRelation(relType, anchor, appState);
+        const names = wizardSurnameDefaults(anchor, relType, sex);
+        const wiz = createWizardState(anchorId, relType, {
+          sex,
+          livingStatus: impliedLivingForRelation(relType, anchor),
+          surname: names.surname,
+          surnameMr: names.surnameMr
+        });
+        wiz.presetSurname = names.surname;
+        wiz.presetSurnameMr = names.surnameMr;
+        wiz.mrOpen = false;
+        // Marathi spelling, surname box and titles stay closed until clicked;
+        // the surname box opens by itself only when there is no surname to show.
+        wiz.open = { mr: false, surname: !String(names.surname || '').trim(), titles: false };
+        wiz.needsFocus = true;
+        wiz.needsRender = true;
+        uiState.addWizard = wiz;
+        if (uiState.focusMode) setFocusPerson(anchorId, { render: false });
+        openInspectorNow(anchorId, 'add');
+      };
+      if (uiState.addWizard && addWizardIsDirtyNow()) {
+        confirmDiscardUnsaved().then((discard) => {
+          if (!discard) return;
+          uiState.addWizard = null;
+          begin();
+        });
+        return;
+      }
+      if (inspectorEditIsDirty()) {
+        requestLeaveInspectorEdit().then((ok) => { if (ok) begin(); });
+        return;
+      }
+      begin();
+    }
+
+    function addWizardIsDirtyNow() {
+      const wiz = uiState.addWizard;
+      if (!wiz) return false;
+      harvestAddWizard();
+      return wizardIsDirty(wiz);
+    }
+
+    function harvestAddWizard() {
+      const wiz = uiState.addWizard;
+      const form = document.getElementById('form-add-wizard');
+      if (!wiz || !form || form.getAttribute('data-anchor') !== wiz.anchorId) return wiz;
+      const v = wiz.values;
+      const el = (n) => form.querySelector(`[name="${n}"]`);
+      ['given', 'surname', 'givenMr', 'surnameMr', 'prefix', 'suffix', 'nickname', 'birthPlace', 'photoUrl', 'bio', 'deathPlace', 'deathCause'].forEach((n) => {
+        const node = el(n);
+        if (node) v[n] = node.value;
+      });
+      ['givenMr', 'surnameMr'].forEach((n) => {
+        const node = el(n);
+        if (node && node.dataset && node.dataset.mrManual === '1') v.mrManual[n] = true;
+      });
+      if (form.querySelector('[data-qe-date="birth"]')) {
+        v.birthDate = qeReadDate('birth');
+      }
+      if (form.querySelector('[data-qe-date="death"]')) v.deathDate = qeReadDate('death');
+      return wiz;
+    }
+
+    function wizardSummaryCtx() {
+      return {
+        formatDate: (d) => formatDisplayDate(d, 'short')
+      };
+    }
+
+    function addWizardStepHtml(step, wiz, index) {
+      const lang = getUiLanguage();
+      const v = wiz.values;
+      const L = (key, vars) => escapeHtml(wt(key, lang, vars));
+      const inp = 'osr-input';
+      const filled = stepIsFilled(step, v);
+      const choice = (attr, value, label, icon, selected) => `
+                <button type="button" role="radio" aria-checked="${selected ? 'true' : 'false'}" class="osr-wz-choice${selected ? ' is-selected' : ''}" ${attr}="${value}">
+                  ${icon ? `<span class="osr-wz-choice-icon" aria-hidden="true">${icon}</span>` : ''}<span>${escapeHtml(label)}</span>
+                </button>`;
+      let bodyHtml = '';
+      let question = '';
+      let showNext = true;
+      if (step === 'sex') {
+        question = L('wzSexQ');
+        bodyHtml = `
+              <div class="osr-wz-choices" role="radiogroup" aria-label="${L('wzStep_sex')}">
+                ${choice('data-wz-sex', 'M', wt('male', lang), '♂', v.sex === 'M')}
+                ${choice('data-wz-sex', 'F', wt('female', lang), '♀', v.sex === 'F')}
+                ${choice('data-wz-sex', 'U', wt('unknownSex', lang), '?', v.sex === 'U')}
+              </div>
+              ${wiz.presetSex && v.sex === wiz.presetSex ? `<p class="osr-wz-hint">${L('wzSuggested')}</p>` : ''}`;
+        showNext = filled;
+      } else if (step === 'name') {
+        const open = wiz.open || {};
+        bodyHtml = `
+              <div>
+                <label class="osr-field-label" for="wz-given">${L('given')}</label>
+                <input id="wz-given" name="given" type="text" autocomplete="off" value="${escapeAttr(v.given || '')}" class="${inp}" aria-required="true">
+              </div>
+              ${nameExtrasHtml({
+                idp: 'wz', lang, disabled: false, inputClass: inp, values: v,
+                ids: { surname: 'wz-surname', prefix: 'wz-prefix', suffix: 'wz-suffix', nickname: 'wz-nickname', givenMr: 'wz-given-mr', surnameMr: 'wz-surname-mr' },
+                names: { surname: 'surname', prefix: 'prefix', suffix: 'suffix', nickname: 'nickname' },
+                withMaiden: false, withExtraMr: false,
+                open: { mr: Boolean(open.mr), surname: Boolean(open.surname), titles: Boolean(open.titles) }
+              })}`;
+      } else if (step === 'living') {
+        question = L('wzLivingQ');
+        bodyHtml = `
+              <div class="osr-wz-choices is-compact" role="radiogroup" aria-label="${L('wzStep_living')}">
+                ${choice('data-wz-living', 'living', wt('living', lang), '', v.livingStatus === 'living')}
+                ${choice('data-wz-living', 'deceased', wt('deceased', lang), '', v.livingStatus === 'deceased')}
+                ${choice('data-wz-living', 'unknown', wt('unknownStatus', lang), '', v.livingStatus === 'unknown')}
+              </div>
+              ${wiz.presetLiving && v.livingStatus === wiz.presetLiving ? `<p class="osr-wz-hint">${L('wzSuggested')}</p>` : ''}`;
+        showNext = filled;
+      } else if (step === 'dates') {
+        question = L('wzDatesQ');
+        bodyHtml = `
+              <div>
+                <span class="osr-field-label" id="wz-birth-date-label">${L('birthDate')}</span>
+                <div role="group" aria-labelledby="wz-birth-date-label">${qeDateControlsHtml('birth', v.birthDate || '')}</div>
+                <input type="hidden" id="qe-birth-date-hidden" name="qeBirthDate" value="${escapeAttr(v.birthDate || '')}">
+              </div>
+              <div>
+                <label class="osr-field-label" for="wz-birth-place">${L('birthPlace')}</label>
+                <input id="wz-birth-place" name="birthPlace" type="text" autocomplete="off" value="${escapeAttr(v.birthPlace || '')}" class="${inp}">
+              </div>`;
+      } else if (step === 'more') {
+        question = L('wzMoreQ');
+        bodyHtml = `
+              <div>
+                <label class="osr-field-label" for="wz-photo">${L('photoUrl')}</label>
+                <input id="wz-photo" name="photoUrl" type="url" autocomplete="off" placeholder="https://…" value="${escapeAttr(v.photoUrl || '')}" class="${inp}">
+              </div>
+              <div>
+                <label class="osr-field-label" for="wz-bio">${L('bio')}</label>
+                <textarea id="wz-bio" name="bio" rows="3" class="${inp}">${escapeHtml(v.bio || '')}</textarea>
+              </div>
+              ${v.livingStatus === 'deceased' ? `
+              <div data-wz-death>
+                <span class="osr-field-label" id="wz-death-date-label">${L('deathDate')}</span>
+                <div role="group" aria-labelledby="wz-death-date-label">${qeDateControlsHtml('death', v.deathDate || '')}</div>
+                <label class="osr-field-label mt-2" for="wz-death-place">${L('deathPlace')}</label>
+                <input id="wz-death-place" name="deathPlace" type="text" autocomplete="off" value="${escapeAttr(v.deathPlace || '')}" class="${inp}">
+                <label class="osr-field-label mt-2" for="wz-death-cause">${L('deathCause')}</label>
+                <input id="wz-death-cause" name="deathCause" type="text" autocomplete="off" value="${escapeAttr(v.deathCause || '')}" class="${inp}">
+              </div>` : ''}`;
+      }
+      const nextDisabled = step === 'name' && !filled;
+      return `
+            <li class="osr-wz-step is-active" data-wizard-step="${step}" data-step-state="active" aria-current="step">
+              <fieldset class="osr-wz-card">
+                <legend class="osr-wz-legend"><span class="osr-wz-num" aria-hidden="true">${index + 1}</span>${L('wzStep_' + step)}</legend>
+                ${question ? `<p class="osr-wz-q">${question}</p>` : ''}
+                <div class="space-y-3">${bodyHtml}</div>
+                <div class="osr-wz-actions">
+                  <button type="button" class="osr-btn osr-btn-ghost" data-wz-skip="${step}">${L('skip')}</button>
+                  ${showNext ? `<button type="button" class="osr-btn osr-btn-primary" data-wz-next="${step}"${nextDisabled ? ' disabled' : ''}>${L('next')}</button>` : ''}
+                </div>
+              </fieldset>
+            </li>`;
+    }
+
+    function addWizardChipHtml(step, wiz) {
+      const lang = getUiLanguage();
+      const summary = wizardStepSummary(step, wiz, lang, wizardSummaryCtx());
+      const skipped = wiz.status[step] === 'skipped' && !stepIsFilled(step, wiz.values);
+      const title = wt('wzStep_' + step, lang);
+      return `
+            <li class="osr-wz-step is-done" data-wizard-step="${step}" data-step-state="${skipped ? 'skipped' : 'done'}">
+              <button type="button" class="osr-wz-chip${skipped ? ' is-skipped' : ''}" data-wizard-chip="${step}" aria-label="${escapeAttr(wt('stepDone', lang, { step: title, summary }))}">
+                <span class="osr-wz-chip-check" aria-hidden="true">${skipped ? '–' : '✓'}</span>
+                <span class="osr-wz-chip-label">${escapeHtml(title)}</span>
+                <span class="osr-wz-chip-text" data-wizard-summary="${step}">${escapeHtml(summary)}</span>
+                <span class="osr-wz-chip-edit" aria-hidden="true">✎</span>
+              </button>
+            </li>`;
+    }
+
+    function addWizardHtml(wiz, anchor) {
+      const lang = getUiLanguage();
+      const canSave = canSaveWizard(wiz);
+      const steps = visibleSteps(wiz).map(({ step, mode }) => (mode === 'active'
+        ? addWizardStepHtml(step, wiz, WIZARD_STEPS.indexOf(step))
+        : addWizardChipHtml(step, wiz))).join('');
+      return `
+          <div class="p-4">
+            <form id="form-add-wizard" class="osr-wz" data-add-wizard="${escapeAttr(wiz.relType)}" data-anchor="${escapeAttr(wiz.anchorId)}" data-lang="${escapeAttr(lang)}" aria-labelledby="osr-wz-title" novalidate>
+              <h3 id="osr-wz-title" class="osr-wz-title">${escapeHtml(wt('wzTitle_' + wiz.relType, lang))}</h3>
+              <p class="osr-wz-sub">${escapeHtml(wt('wzFor', lang, { name: getDisplayName(anchor) }))}</p>
+              <input type="hidden" name="wzSex" value="${escapeAttr(wiz.values.sex || '')}">
+              <ol class="osr-wz-steps" aria-label="${escapeAttr(wt('wizardRegion', lang))}">${steps}</ol>
+              <div class="osr-savebar" data-wz-savebar role="group" aria-label="${escapeAttr(wt('save', lang))}">
+                <span class="osr-savebar-hint" data-wz-save-hint aria-live="polite">${escapeHtml(wt(canSave ? 'saveReady' : 'saveNeedsName', lang))}</span>
+                <button type="button" class="osr-btn osr-btn-ghost" data-wz-cancel>${escapeHtml(wt('cancel', lang))}</button>
+                <button type="button" class="osr-btn osr-btn-primary" data-wz-save${canSave ? '' : ' disabled'}>${escapeHtml(wt('save', lang))}</button>
+              </div>
+            </form>
+          </div>`;
+    }
+
+    function renderAddWizardInto(body, anchor) {
+      const wiz = uiState.addWizard;
+      if (!wiz || !body) return;
+      const existing = document.getElementById('form-add-wizard');
+      if (existing && body.contains(existing) && existing.getAttribute('data-anchor') === wiz.anchorId
+        && existing.getAttribute('data-lang') === getUiLanguage() && !wiz.needsRender) {
+        applyEditLockUi();
+        return;
+      }
+      harvestAddWizard();
+      wiz.needsRender = false;
+      body.innerHTML = addWizardHtml(wiz, anchor);
+      applyEditLockUi();
+      if (wiz.needsFocus) {
+        wiz.needsFocus = false;
+        const step = wiz.focusStep;
+        const li = step ? body.querySelector(`[data-wizard-step="${step}"][data-step-state="active"]`) : null;
+        if (li) {
+          const target = li.querySelector('.osr-wz-choice.is-selected') || li.querySelector('input:not([type="hidden"]), select, textarea, button');
+          if (target) { try { target.focus({ preventScroll: false }); } catch (e) {} }
+        } else {
+          const save = body.querySelector('[data-wz-save]');
+          if (save) { try { save.focus(); } catch (e) {} }
+        }
+      }
+    }
+
+    function rerenderAddWizard() {
+      const wiz = uiState.addWizard;
+      const body = document.getElementById('inspector-body');
+      const anchor = wiz && appState.persons[wiz.anchorId];
+      if (!wiz || !body || !anchor) return;
+      harvestAddWizard();
+      wiz.needsRender = true;
+      wiz.needsFocus = true;
+      renderAddWizardInto(body, anchor);
+    }
+
+    function paintAddWizardControls() {
+      const wiz = uiState.addWizard;
+      const form = document.getElementById('form-add-wizard');
+      if (!wiz || !form) return;
+      const lang = getUiLanguage();
+      const canSave = canSaveWizard(wiz);
+      const save = form.querySelector('[data-wz-save]');
+      if (save) save.disabled = !canSave;
+      const hint = form.querySelector('[data-wz-save-hint]');
+      if (hint) hint.textContent = wt(canSave ? 'saveReady' : 'saveNeedsName', lang);
+      const next = form.querySelector('[data-wz-next="name"]');
+      if (next) next.disabled = !stepIsFilled('name', wiz.values);
+    }
+
+    function wizardSetSex(sex) {
+      const wiz = uiState.addWizard;
+      if (!wiz) return;
+      harvestAddWizard();
+      wiz.values.sex = sex;
+      if (wiz.relType === 'spouse' && !wiz.touched.surname) {
+        const anchor = appState.persons[wiz.anchorId];
+        const names = wizardSurnameDefaults(anchor, 'spouse', sex);
+        wiz.values.surname = names.surname;
+        wiz.presetSurname = names.surname;
+        if (!wiz.touched.surnameMr) { wiz.values.surnameMr = names.surnameMr; wiz.presetSurnameMr = names.surnameMr; }
+      }
+      completeStep(wiz, 'sex', 'filled');
+      rerenderAddWizard();
+    }
+
+    function wizardSetLiving(status) {
+      const wiz = uiState.addWizard;
+      if (!wiz) return;
+      harvestAddWizard();
+      wiz.values.livingStatus = status;
+      completeStep(wiz, 'living', 'filled');
+      rerenderAddWizard();
+    }
+
+    function wizardNext(step) {
+      const wiz = uiState.addWizard;
+      if (!wiz) return;
+      harvestAddWizard();
+      if (step === 'name' && !stepIsFilled('name', wiz.values)) {
+        focusFirstField(document.querySelector('#form-add-wizard [data-wizard-step="name"]'));
+        return;
+      }
+      completeStep(wiz, step, stepIsFilled(step, wiz.values) ? 'filled' : 'skipped');
+      rerenderAddWizard();
+    }
+
+    function wizardSkip(step) {
+      const wiz = uiState.addWizard;
+      if (!wiz) return;
+      harvestAddWizard();
+      completeStep(wiz, step, 'skipped');
+      rerenderAddWizard();
+    }
+
+    function wizardReopen(step) {
+      const wiz = uiState.addWizard;
+      if (!wiz) return;
+      harvestAddWizard();
+      reopenStep(wiz, step);
+      rerenderAddWizard();
+    }
+
+    function onAddWizardInput(e) {
+      const wiz = uiState.addWizard;
+      const form = document.getElementById('form-add-wizard');
+      const t = e.target;
+      if (!wiz || !form || !t || !form.contains(t)) return;
+      const name = t.name || '';
+      // The live spelling below writes .value without an event, so any input
+      // event on a Marathi box is the user, Suggest, or a Google pick.
+      if (name === 'givenMr' || name === 'surnameMr') wiz.touched[name] = true;
+      if (name === 'surname') wiz.touched.surname = true;
+      harvestAddWizard();
+      // Live Marathi spelling while the Marathi box has not been edited by hand.
+      if (name === 'given' || name === 'surname') {
+        const mrName = name + 'Mr';
+        const mrInput = form.querySelector(`[name="${mrName}"]`);
+        if (mrInput && !wiz.touched[mrName]) {
+          const latin = String(t.value || '').trim();
+          let mr = '';
+          if (name === 'surname' && latin && latin === String(wiz.presetSurname || '').trim() && wiz.presetSurnameMr) mr = wiz.presetSurnameMr;
+          else if (latin) mr = transliterateToMr(latin, { sex: wiz.values.sex || '', field: name });
+          mrInput.value = mr;
+          wiz.values[mrName] = mr;
+        }
+      }
+      refreshNameExtras(form, name);
+      paintAddWizardControls();
+    }
+
+    async function cancelAddWizard() {
+      if (addWizardIsDirtyNow()) {
+        const discard = await confirmDiscardUnsaved();
+        if (!discard) return;
+      }
+      uiState.addWizard = null;
+      renderAll();
+    }
+
+    function saveAddWizard() {
+      const wiz = uiState.addWizard;
+      if (!wiz || !canEditTree()) return null;
+      harvestAddWizard();
+      if (!canSaveWizard(wiz)) {
+        if (wiz.status.name || wiz.active !== 'name') {
+          if (!wiz.status.sex) completeStep(wiz, 'sex', stepIsFilled('sex', wiz.values) ? 'filled' : 'skipped');
+          wiz.active = 'name';
+          wiz.focusStep = 'name';
+          rerenderAddWizard();
+        }
+        showToast(wt('saveNeedsName', getUiLanguage()));
+        return null;
+      }
+      const values = JSON.parse(JSON.stringify(wiz.values));
+      const mrTouched = { ...(wiz.touched || {}) };
+      uiState.addWizard = null;
+      const createdId = addNewRelativeToPerson(wiz.anchorId, wiz.relType, values, { mrTouched });
+      if (createdId && appState.persons[createdId]) {
+        showToast(wt('added', getUiLanguage(), { name: getDisplayName(appState.persons[createdId]) }));
+      }
+      return createdId;
+    }
+
+    function applyWizardLatinValues(p, v) {
+      if (!p || !v) return;
+      if (v.sex === 'M' || v.sex === 'F' || v.sex === 'U') p.sex = v.sex;
+      const given = String(v.given || '').trim();
+      if (given) p.given = given;
+      if (v.surname != null) p.surname = String(v.surname).trim();
+      p.livingStatus = v.livingStatus ? normalizeLivingStatus(v.livingStatus) : 'unknown';
+      // Optional "Nickname, title & suffix": stored in the existing person.prefix /
+      // suffix / nickname fields (left out when empty, as before).
+      [['prefix', 40], ['suffix', 40], ['nickname', 200]].forEach(([k, max]) => {
+        const val = String(v[k] || '').trim().slice(0, max);
+        if (val) p[k] = val; else delete p[k];
+      });
+    }
+
+    function applyWizardDetailValues(p, v, mrTouched) {
+      if (!p || !v) return;
+      const touched = mrTouched || {};
+      [['given', 'givenMr'], ['surname', 'surnameMr']].forEach(([latin, mr]) => {
+        if (!touched[mr]) return;
+        const typed = String(v[mr] || '').trim();
+        if (!typed) return;
+        if (v.mrManual && v.mrManual[mr]) {
+          p[mr] = typed;
+          setMrAutoFlag(p, mr, false);
+        } else {
+          commitMrField(p, latin, mr, typed);
+        }
+      });
+      compactMrAuto(p);
+      const birthDate = String(v.birthDate || '').trim();
+      const birthPlace = String(v.birthPlace || '').trim();
+      if (birthDate || birthPlace) {
+        const birt = qeEnsureEvent(p, 'BIRT');
+        birt.date = birthDate;
+        birt.place = birthPlace;
+        qeClearEmptyEvent(p, 'BIRT');
+      }
+      if (p.livingStatus === 'deceased') {
+        const deathDate = String(v.deathDate || '').trim();
+        const deathPlace = String(v.deathPlace || '').trim();
+        const deathCause = String(v.deathCause || '').trim();
+        if (deathDate || deathPlace || deathCause) {
+          const deat = qeEnsureEvent(p, 'DEAT');
+          deat.date = deathDate;
+          deat.place = deathPlace;
+          if (deathCause) deat.cause = deathCause;
+          qeClearEmptyEvent(p, 'DEAT');
+        }
+      }
+      const photo = String(v.photoUrl || '').trim();
+      if (photo && safeImageUrl(photo)) p.photoUrl = photo;
+      const bio = String(v.bio || '').trim();
+      if (bio) p.bio = bio;
+    }
+
+    function initEditSectionsAndWizard() {
+      const body = document.getElementById('inspector-body');
+      if (!body || body.dataset.wzReady) return;
+      body.dataset.wzReady = '1';
+      body.addEventListener('click', (e) => {
+        const t = e.target;
+        if (!t || !t.closest) return;
+        const disclose = t.closest('[data-osr-disclose]');
+        if (disclose) { e.preventDefault(); toggleNameDisclosure(disclose); return; }
+        const menuToggle = t.closest('[data-mr-menu-toggle]');
+        if (menuToggle) {
+          e.preventDefault();
+          const menu = menuToggle.parentElement && menuToggle.parentElement.querySelector('[data-mr-menu]');
+          if (!menu) return;
+          const opening = menu.classList.contains('hidden');
+          closeMrMenus(menu);
+          menu.classList.toggle('hidden', !opening);
+          menuToggle.setAttribute('aria-expanded', opening ? 'true' : 'false');
+          if (opening) { const first = menu.querySelector('[role="menuitem"]'); if (first) { try { first.focus(); } catch (err) {} } }
+          return;
+        }
+        // A menu item runs its own (document-level) handler; just close the menu.
+        if (t.closest('[data-mr-menu] [role="menuitem"]')) closeMrMenus(null);
+        const toggle = t.closest('[data-edit-section-toggle]');
+        if (toggle) { e.preventDefault(); toggleEditSection(toggle.getAttribute('data-edit-section-toggle')); return; }
+        if (t.closest('[data-edit-cancel]')) { e.preventDefault(); cancelEditSections(); return; }
+        const sexBtn = t.closest('[data-wz-sex]');
+        if (sexBtn) { e.preventDefault(); wizardSetSex(sexBtn.getAttribute('data-wz-sex')); return; }
+        const livingBtn = t.closest('[data-wz-living]');
+        if (livingBtn) { e.preventDefault(); wizardSetLiving(livingBtn.getAttribute('data-wz-living')); return; }
+        const next = t.closest('[data-wz-next]');
+        if (next) { e.preventDefault(); if (!next.disabled) wizardNext(next.getAttribute('data-wz-next')); return; }
+        const skip = t.closest('[data-wz-skip]');
+        if (skip) { e.preventDefault(); wizardSkip(skip.getAttribute('data-wz-skip')); return; }
+        const chip = t.closest('[data-wizard-chip]');
+        if (chip) { e.preventDefault(); wizardReopen(chip.getAttribute('data-wizard-chip')); return; }
+        if (t.closest('[data-wz-cancel]')) { e.preventDefault(); cancelAddWizard(); return; }
+        const save = t.closest('[data-wz-save]');
+        if (save) { e.preventDefault(); if (!save.disabled) saveAddWizard(); return; }
+      });
+      body.addEventListener('input', onAddWizardInput);
+      body.addEventListener('change', onAddWizardInput);
+      const onEditNameInput = (e) => {
+        const form = document.getElementById('form-edit-person-profile');
+        const t = e.target;
+        if (!form || !t || !form.contains(t) || !t.name) return;
+        if (['given', 'surname', 'nickname', 'altName', 'givenMr', 'surnameMr', 'nicknameMr', 'altNameMr', 'qePrefix', 'qeSuffix', 'sex'].includes(t.name)) {
+          refreshNameExtras(form, t.name);
+        }
+      };
+      body.addEventListener('input', onEditNameInput);
+      body.addEventListener('keydown', (e) => {
+        if (e.key !== 'Escape') return;
+        const menu = e.target && e.target.closest && e.target.closest('.osr-mr-menu-wrap');
+        const open = menu && menu.querySelector('[data-mr-menu]:not(.hidden)');
+        if (!open) return;
+        e.preventDefault();
+        e.stopPropagation();
+        closeMrMenus(null);
+        const tg = menu.querySelector('[data-mr-menu-toggle]');
+        if (tg) { try { tg.focus(); } catch (err) {} }
+      }, true);
+      document.addEventListener('click', (e) => {
+        const t = e.target;
+        if (t && t.closest && (t.closest('[data-mr-menu]') || t.closest('[data-mr-menu-toggle]'))) return;
+        closeMrMenus(null);
+      });
+      body.addEventListener('toggle', (e) => {
+        const wiz = uiState.addWizard;
+        const d = e.target;
+        if (wiz && d && d.matches && d.matches('details[data-wz-mr]')) wiz.mrOpen = d.open;
+      }, true);
+      body.addEventListener('keydown', (e) => {
+        if (e.key !== 'Enter' || e.shiftKey || e.isComposing) return;
+        const t = e.target;
+        const form = document.getElementById('form-add-wizard');
+        if (!form || !t || !form.contains(t) || t.tagName === 'TEXTAREA' || t.tagName === 'BUTTON' || t.tagName === 'SUMMARY') return;
+        if (t.tagName !== 'INPUT') return;
+        e.preventDefault();
+        const wiz = uiState.addWizard;
+        if (wiz && wiz.active) wizardNext(wiz.active);
+        else if (wiz && canSaveWizard(wiz)) saveAddWizard();
+      });
+      body.addEventListener('submit', (e) => {
+        if (e.target && e.target.id === 'form-add-wizard') e.preventDefault();
+      });
+    }
+
 
     function renderInspector(generations) {
       const person = appState.selectedPersonId ? appState.persons[appState.selectedPersonId] : null;
@@ -5843,7 +7145,7 @@ import { configureSaveCore, LOG_CHECKPOINT_LIMIT, OFFLINE_SAVE_MESSAGE, appendCh
         avatarSvg.innerHTML = getSilhouetteSvgInner(person.sex);
       }
 
-      document.getElementById('inspector-person-name').textContent = getDisplayNameWithMaiden(person);
+      document.getElementById('inspector-person-name').textContent = nameWithPrefix(person, getDisplayNameWithMaiden(person), getUiLanguage());
       paintInspectorNickname(person);
 
       const inspectorCorner = document.getElementById('inspector-deceased-corner');
@@ -6316,115 +7618,43 @@ import { configureSaveCore, LOG_CHECKPOINT_LIMIT, OFFLINE_SAVE_MESSAGE, appendCh
       // VIEW 2: EDIT IDENTITY, PORTRAIT & BIOGRAPHY
       // -------------------------------------------------------------------
       if (uiState.inspectorTab === 'edit') {
-        body.innerHTML = `
-          <div class="p-4 space-y-4">
-            <form id="form-edit-person-profile" class="space-y-3 bg-stone-50 p-3.5 rounded-2xl border border-stone-200">
-              <div class="text-[11px] font-bold uppercase tracking-wider text-slate-600">Edit Identity &amp; Biography</div>
-              <div class="grid grid-cols-2 gap-2">
-                <div>
-                  <label class="block text-[11px] font-medium text-slate-600 mb-1">Given Name</label>
-                  <input name="given" type="text" value="${escapeAttr(person.given || '')}" ${editable ? '' : 'disabled'} class="w-full px-2.5 py-1.5 text-xs bg-white border border-stone-300 rounded-lg" />
-                </div>
-                <div>
-                  <label class="block text-[11px] font-medium text-slate-600 mb-1">Surname</label>
-                  <input name="surname" type="text" value="${escapeAttr(person.surname || '')}" ${editable ? '' : 'disabled'} class="w-full px-2.5 py-1.5 text-xs bg-white border border-stone-300 rounded-lg" />
-                </div>
-              </div>
-
-              <div class="text-[11px] font-bold uppercase tracking-wider text-slate-600">Marathi names</div>
-              <div class="grid grid-cols-2 gap-2">
-                <div>
-                  <label class="block text-[11px] font-medium text-slate-600 mb-1">Marathi given name</label>
-                  <div class="flex gap-1">
-                    <input name="givenMr" type="text" lang="mr" value="${escapeAttr(person.givenMr || '')}" ${editable ? '' : 'disabled'} class="min-w-0 flex-1 px-2.5 py-1.5 text-xs bg-white border border-stone-300 rounded-lg" />
-                    ${editable ? `<button type="button" class="shrink-0 px-2 py-1 text-[10px] font-semibold text-slate-700 bg-white border border-stone-300 rounded-lg" data-mr-suggest="givenMr" data-mr-from="given" title="Fill from the Latin name">Suggest again</button>` : ''}
-                  </div>
-                  ${editable ? mrGoogleSuggestHtml('givenMr', 'given') : ''}
-                </div>
-                <div>
-                  <label class="block text-[11px] font-medium text-slate-600 mb-1">Marathi surname</label>
-                  <div class="flex gap-1">
-                    <input name="surnameMr" type="text" lang="mr" value="${escapeAttr(person.surnameMr || '')}" ${editable ? '' : 'disabled'} class="min-w-0 flex-1 px-2.5 py-1.5 text-xs bg-white border border-stone-300 rounded-lg" />
-                    ${editable ? `<button type="button" class="shrink-0 px-2 py-1 text-[10px] font-semibold text-slate-700 bg-white border border-stone-300 rounded-lg" data-mr-suggest="surnameMr" data-mr-from="surname" title="Fill from the Latin name">Suggest again</button>` : ''}
-                  </div>
-                  ${editable ? mrGoogleSuggestHtml('surnameMr', 'surname') : ''}
-                </div>
-              </div>
-              <div class="grid grid-cols-2 gap-2">
-                <div>
-                  <label class="block text-[11px] font-medium text-slate-600 mb-1">Marathi nickname</label>
-                  <div class="flex gap-1">
-                    <input name="nicknameMr" type="text" lang="mr" value="${escapeAttr(person.nicknameMr || '')}" ${editable ? '' : 'disabled'} class="min-w-0 flex-1 px-2.5 py-1.5 text-xs bg-white border border-stone-300 rounded-lg" />
-                    ${editable ? `<button type="button" class="shrink-0 px-2 py-1 text-[10px] font-semibold text-slate-700 bg-white border border-stone-300 rounded-lg" data-mr-suggest="nicknameMr" data-mr-from="nickname" title="Fill from the Latin name">Suggest again</button>` : ''}
-                  </div>
-                  ${editable ? mrGoogleSuggestHtml('nicknameMr', 'nickname') : ''}
-                </div>
-                <div>
-                  <label class="block text-[11px] font-medium text-slate-600 mb-1">Marathi maiden / birth surname</label>
-                  <div class="flex gap-1">
-                    <input name="altNameMr" type="text" lang="mr" value="${escapeAttr(person.altNameMr || '')}" ${editable ? '' : 'disabled'} class="min-w-0 flex-1 px-2.5 py-1.5 text-xs bg-white border border-stone-300 rounded-lg" />
-                    ${editable ? `<button type="button" class="shrink-0 px-2 py-1 text-[10px] font-semibold text-slate-700 bg-white border border-stone-300 rounded-lg" data-mr-suggest="altNameMr" data-mr-from="altName" title="Fill from the Latin name">Suggest again</button>` : ''}
-                  </div>
-                  ${editable ? mrGoogleSuggestHtml('altNameMr', 'altName') : ''}
-                </div>
-              </div>
-
-              <div>
-                <label class="block text-[11px] font-medium text-slate-600 mb-1">Nickname</label>
-                <input name="nickname" type="text" value="${escapeAttr(person.nickname || '')}" ${editable ? '' : 'disabled'} class="w-full px-2.5 py-1.5 text-xs bg-white border border-stone-300 rounded-lg" />
-              </div>
-
-              <div class="grid grid-cols-2 gap-2">
-                <div>
-                  <label class="block text-[11px] font-medium text-slate-600 mb-1">Maiden / Birth Surname</label>
-                  <input name="altName" type="text" placeholder="e.g. Lee" value="${escapeAttr(person.altName || '')}" ${editable ? '' : 'disabled'} class="w-full px-2.5 py-1.5 text-xs bg-white border border-stone-300 rounded-lg" />
-                </div>
-                <div>
-                  <label class="block text-[11px] font-medium text-slate-600 mb-1">Sex</label>
-                  <select name="sex" ${editable ? '' : 'disabled'} class="w-full px-2.5 py-1.5 text-xs bg-white border border-stone-300 rounded-lg">
-                    <option value="M" ${person.sex === 'M' ? 'selected' : ''}>Male (M)</option>
-                    <option value="F" ${person.sex === 'F' ? 'selected' : ''}>Female (F)</option>
-                    <option value="U" ${person.sex === 'U' ? 'selected' : ''}>Unknown (U)</option>
-                  </select>
-                </div>
-              </div>
-
-              <div class="grid grid-cols-2 gap-2">
-                <div>
-                  <label class="block text-[11px] font-medium text-slate-600 mb-1">Living Status</label>
-                  <select name="livingStatus" ${editable ? '' : 'disabled'} class="w-full px-2.5 py-1.5 text-xs bg-white border border-stone-300 rounded-lg">
-                    <option value="living" ${person.livingStatus === 'living' ? 'selected' : ''}>Living</option>
-                    <option value="deceased" ${person.livingStatus === 'deceased' ? 'selected' : ''}>Deceased</option>
-                    <option value="unknown" ${person.livingStatus === 'unknown' ? 'selected' : ''}>Unknown</option>
-                  </select>
-                </div>
-                <div>
-                  <label class="block text-[11px] font-medium text-slate-600 mb-1">Portrait Photo URL</label>
-                  ${editable ? `<div class="flex flex-wrap gap-1.5 mb-1.5">
-                    <button type="button" class="js-photo-camera px-3 py-2 min-h-[40px] rounded-lg bg-white border border-stone-300 text-xs font-semibold text-slate-800" data-i18n="takePhoto">Take photo</button>
-                    <button type="button" class="js-photo-gallery px-3 py-2 min-h-[40px] rounded-lg bg-white border border-stone-300 text-xs font-semibold text-slate-800" data-i18n="chooseGallery">Choose from gallery</button>
-                  </div>` : ''}
-                  <input name="photoUrl" type="url" placeholder="https://..." value="${escapeAttr(person.photoUrl || '')}" ${editable ? '' : 'disabled'} class="w-full px-2.5 py-1.5 text-xs bg-white border border-stone-300 rounded-lg" />
-                  ${isBlockedImageUrl(person.photoUrl) ? `<p class="text-[11px] text-amber-900 leading-relaxed">${escapeHtml(describeBlockedImageUrl(person.photoUrl))}</p>` : ''}
-                </div>
-              </div>
-
-              <div>
-                <label class="block text-[11px] font-medium text-slate-600 mb-1">Biography</label>
-                <textarea name="bio" rows="3" ${editable ? '' : 'disabled'} class="w-full px-2.5 py-1.5 text-xs bg-white border border-stone-300 rounded-lg">${escapeHtml(person.bio || '')}</textarea>
-              </div>
-
-              ${editable ? `<button type="submit" class="w-full py-2 rounded-xl bg-archival-indigo hover:bg-archival-indigoHover text-white text-xs font-semibold shadow-2xs transition">Save Profile &amp; Return to Sheet</button>` : ''}
-            </form>
-          </div>
-        `;
+        const existingForm = document.getElementById('form-edit-person-profile');
+        if (inspectorEditIsDirty() && inspectorDirtyPersonId === person.id && existingForm) {
+          applyEditLockUi();
+          return;
+        }
+        if (pendingInspectorCarry) {
+          // Values typed in Quick Edit land in Identity and Status: show them open.
+          const open = editSectionOpenMap();
+          open.identity = true;
+          open.status = true;
+        }
+        body.innerHTML = inspectorEditFormHtml(person, editable);
+        fillInspectorVitalAndFamily(person);
+        captureInspectorEditSnapshot(person.id);
+        captureEditSectionDefaults();
+        if (pendingInspectorCarry) {
+          applyIdentityToInspectorForm(pendingInspectorCarry);
+          pendingInspectorCarry = null;
+        }
+        applyI18n(body);
+        applyEditLockUi();
+        if (pendingEditSectionFocus) {
+          const key = pendingEditSectionFocus;
+          pendingEditSectionFocus = null;
+          const head = body.querySelector(`[data-edit-section-toggle="${key}"]`);
+          if (head) { try { head.focus({ preventScroll: false }); } catch (e) {} }
+        }
         return;
       }
 
-      // -------------------------------------------------------------------
-      // VIEW 3: ADD RELATIVES & PROVISION MARRIAGE / ADOPTION
-      // -------------------------------------------------------------------
       if (uiState.inspectorTab === 'add') {
+        const wiz = uiState.addWizard;
+        if (wiz && wiz.anchorId !== person.id) uiState.addWizard = null;
+        if (uiState.addWizard && editable) {
+          renderAddWizardInto(body, person);
+          return;
+        }
         const otherPeople = Object.values(appState.persons).filter(op => op.id !== person.id);
         const allFamiliesArr = Object.values(appState.families);
 
@@ -6548,7 +7778,9 @@ import { configureSaveCore, LOG_CHECKPOINT_LIMIT, OFFLINE_SAVE_MESSAGE, appendCh
       return String((anchor && anchor.surname) || '').trim();
     }
 
-    function addNewRelativeToPerson(anchorId, relType) {
+    // values (from the add-person wizard) fill the new person in the same undo
+    // step; without them the old placeholder person ("Father", "Child", ...) is made.
+    function addNewRelativeToPerson(anchorId, relType, values = null, opts = {}) {
       const anchor = appState.persons[anchorId];
       if (!anchor) return;
       // In focus view, open the anchor's branch so the new relative is visible.
@@ -6707,6 +7939,7 @@ import { configureSaveCore, LOG_CHECKPOINT_LIMIT, OFFLINE_SAVE_MESSAGE, appendCh
         }
 
         const created = state.persons[newId];
+        if (created && values) applyWizardLatinValues(created, values);
         if (created) {
           const source = relType === 'child'
             ? (function () {
@@ -6719,14 +7952,18 @@ import { configureSaveCore, LOG_CHECKPOINT_LIMIT, OFFLINE_SAVE_MESSAGE, appendCh
           applyMrSurnameRules(created, { surname: created.surname, altName: created.altName }, { sourcePerson: source });
           applyAutoMarathiNames(created);
           compactMrAuto(created);
+          if (values) applyWizardDetailValues(created, values, (opts && opts.mrTouched) || {});
         }
         applyAutoMarathiNamesToPeople(state.persons);
         state.selectedPersonId = newId;
       });
 
       if (createdId) {
+        // After the wizard everything is already filled in: show the read-only sections.
+        if (values) uiState.editSections = {};
         openInspector(createdId, 'edit');
       }
+      return createdId;
     }
 
     function normalizeLinkage(linkage) {
@@ -7534,11 +8771,12 @@ import { configureSaveCore, LOG_CHECKPOINT_LIMIT, OFFLINE_SAVE_MESSAGE, appendCh
 
       // Inspector Drawer Controls
       document.getElementById('btn-toggle-inspector')?.addEventListener('click', () => {
-        if (uiState.inspectorOpen) closeInspector();
+        if (uiState.inspectorOpen) requestCloseInspector();
         else openInspector(appState.selectedPersonId || appState.centralPersonId, 'profile');
       });
-      document.getElementById('btn-close-inspector')?.addEventListener('click', closeInspector);
-      document.getElementById('btn-insp-circle-profile')?.addEventListener('click', () => {
+      document.getElementById('btn-close-inspector')?.addEventListener('click', () => { requestCloseInspector(); });
+      document.getElementById('btn-insp-circle-profile')?.addEventListener('click', async () => {
+        if (!(await requestLeaveInspectorEdit())) return;
         uiState.inspectorTab = 'profile';
         renderAll();
       });
@@ -7590,11 +8828,13 @@ import { configureSaveCore, LOG_CHECKPOINT_LIMIT, OFFLINE_SAVE_MESSAGE, appendCh
         if (ok && pid && appState.persons[pid] && canSuggestChanges()) openSuggestDelete(pid);
         else if (ok) closeSuggestDelete();
       });
-      document.getElementById('btn-insp-circle-add')?.addEventListener('click', () => {
+      document.getElementById('btn-insp-circle-add')?.addEventListener('click', async () => {
+        if (!(await requestLeaveInspectorEdit())) return;
         uiState.inspectorTab = 'add';
         renderAll();
       });
-      document.getElementById('btn-avatar-camera')?.addEventListener('click', () => {
+      document.getElementById('btn-avatar-camera')?.addEventListener('click', async () => {
+        if (!(await requestLeaveInspectorEdit())) return;
         uiState.inspectorTab = 'profile';
         uiState.accordions.photos = true;
         uiState.showPhotoAddForm = true;
@@ -8027,7 +9267,7 @@ import { configureSaveCore, LOG_CHECKPOINT_LIMIT, OFFLINE_SAVE_MESSAGE, appendCh
           e.stopPropagation();
           const card = quickRelBtn.closest('[data-person-card]');
           const pid = (card && card.dataset.personCard) || appState.selectedPersonId;
-          addNewRelativeToPerson(pid, quickRelBtn.dataset.quickRel);
+          openAddWizard(pid, quickRelBtn.dataset.quickRel);
           return;
         }
 
@@ -8421,6 +9661,7 @@ import { configureSaveCore, LOG_CHECKPOINT_LIMIT, OFFLINE_SAVE_MESSAGE, appendCh
         if (e.target.id === 'form-edit-person-profile') {
           e.preventDefault();
           const fd = new FormData(e.target);
+          const formRoot = e.target;
           commitMutation('Updated person profile details', s => {
             const p = s.persons[s.selectedPersonId];
             if (!p) return;
@@ -8434,14 +9675,19 @@ import { configureSaveCore, LOG_CHECKPOINT_LIMIT, OFFLINE_SAVE_MESSAGE, appendCh
               surnameMr: fd.get('surnameMr'),
               nicknameMr: fd.get('nicknameMr'),
               altNameMr: fd.get('altNameMr')
-            }, { forceManual: mrManualFlagsFrom(e.target) });
+            }, { forceManual: mrManualFlagsFrom(formRoot) });
             p.sex = fd.get('sex') || 'U';
             p.livingStatus = fd.get('livingStatus') || 'living';
             const rawPhoto = (fd.get('photoUrl') || '').trim();
             p.photoUrl = rawPhoto && safeImageUrl(rawPhoto) ? rawPhoto : (rawPhoto ? (p.photoUrl || '') : '');
             p.bio = (fd.get('bio') || '').trim();
+            applyEditorVitalAndFamily(s, p.id, formRoot);
           });
-          uiState.inspectorTab = 'profile';
+          clearInspectorEditSnapshot();
+          // Saved sections go back to their read-only summaries; stay on Edit.
+          const savedKeys = EDIT_SECTIONS.filter((k) => editSectionOpenMap()[k]);
+          uiState.editSections = {};
+          pendingEditSectionFocus = savedKeys[0] || null;
           renderAll();
           return;
         }
@@ -8551,7 +9797,7 @@ import { configureSaveCore, LOG_CHECKPOINT_LIMIT, OFFLINE_SAVE_MESSAGE, appendCh
      * ===================================================================== */
     const FOCUSABLE_SELECTOR = 'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
-    function initAccessibleModals(modalIds, onEscapeWithoutModal) {
+    function initAccessibleModals(modalIds, onEscapeWithoutModal, closeHandlers = {}) {
       const lastFocus = new Map();
       const getVisibleFocusables = (root) => Array.from(root.querySelectorAll(FOCUSABLE_SELECTOR))
         .filter(n => n.offsetParent !== null || n === document.activeElement);
@@ -8588,7 +9834,10 @@ import { configureSaveCore, LOG_CHECKPOINT_LIMIT, OFFLINE_SAVE_MESSAGE, appendCh
         let downOnBackdrop = false;
         el.addEventListener('mousedown', e => { downOnBackdrop = e.target === el; });
         el.addEventListener('click', e => {
-          if (downOnBackdrop && e.target === el) el.classList.add('hidden');
+          if (downOnBackdrop && e.target === el) {
+            if (typeof closeHandlers[id] === 'function') closeHandlers[id]();
+            else el.classList.add('hidden');
+          }
           downOnBackdrop = false;
         });
       });
@@ -8604,7 +9853,9 @@ import { configureSaveCore, LOG_CHECKPOINT_LIMIT, OFFLINE_SAVE_MESSAGE, appendCh
         }
         if (e.key === 'Escape') {
           e.preventDefault();
-          top.classList.add('hidden');
+          const closer = closeHandlers[top.id];
+          if (typeof closer === 'function') closer();
+          else top.classList.add('hidden');
           return;
         }
         if (e.key === 'Tab') {
@@ -8713,17 +9964,20 @@ import { configureSaveCore, LOG_CHECKPOINT_LIMIT, OFFLINE_SAVE_MESSAGE, appendCh
 
     initEvents();
     initQuickEdit();
+    initEditSectionsAndWizard();
     initHeaderOverflowMenu('btn-header-more', 'header-more-menu', 'app-header');
 
-    initAccessibleModals(['modal-dialog', 'modal-kinship'], () => {
-      if (quickEditIsOpen()) { closeQuickEditModal(); return; }
+    initAccessibleModals(['modal-dialog', 'modal-kinship', 'modal-quick-edit', 'modal-unsaved'], () => {
       const menu = document.getElementById('insp-more-menu');
       const search = document.getElementById('search-results-dropdown');
       const pop = document.getElementById('popover-gen-depth');
       if (menu && !menu.classList.contains('hidden')) { menu.classList.add('hidden'); return; }
       if (search && !search.classList.contains('hidden')) { search.classList.add('hidden'); return; }
       if (pop && !pop.classList.contains('hidden')) { pop.classList.add('hidden'); return; }
-      if (uiState.inspectorOpen) closeInspector();
+      if (uiState.inspectorOpen) requestCloseInspector();
+    }, {
+      'modal-quick-edit': () => { requestCloseQuickEdit(); },
+      'modal-unsaved': () => { settleUnsavedDialog(false); }
     });
     function mrManualFlagsFrom(root) {
       const flags = {};
@@ -8834,7 +10088,7 @@ import { configureSaveCore, LOG_CHECKPOINT_LIMIT, OFFLINE_SAVE_MESSAGE, appendCh
       const latin = src ? src.value : '';
       const fieldMap = { givenMr: 'given', surnameMr: 'surname', nicknameMr: 'nickname', altNameMr: 'altName' };
       const field = fieldMap[toName] || '';
-      const sexEl = form.querySelector('select[name="sex"], input[name="sex"]:checked, input[name="qeSex"]:checked');
+      const sexEl = form.querySelector('select[name="sex"], input[name="sex"]:checked, input[name="qeSex"]:checked, input[name="wzSex"]');
       const sex = sexEl ? sexEl.value : '';
       dst.value = transliterateToMr(latin, { sex, field });
       dst.dispatchEvent(new Event('input', { bubbles: true }));
@@ -8890,9 +10144,14 @@ import { configureSaveCore, LOG_CHECKPOINT_LIMIT, OFFLINE_SAVE_MESSAGE, appendCh
         },
         renderAll,
         openInspector,
+        closeInspector,
         openQuickEditModal,
         closeQuickEditModal,
         addNewRelativeToPerson,
+        openAddWizard,
+        saveAddWizard,
+        toggleEditSection,
+        wizardState: () => uiState.addWizard,
         applySpouseNameDefaults,
         defaultSurnameForNewChild,
         transliterateToMr,

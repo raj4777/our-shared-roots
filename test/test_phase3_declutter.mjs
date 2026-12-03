@@ -549,7 +549,7 @@ const more = await page.evaluate(() => {
     heading
   };
 });
-assert(more.qeClosed && more.tab === 'edit' && more.inspectorOpen && more.hasForm && /Edit Identity/.test(more.heading || ''), 'Quick Edit “Edit more” opens the detailed Inspector edit form: ' + JSON.stringify(more));
+assert(more.qeClosed && more.tab === 'edit' && more.inspectorOpen && more.hasForm && /Edit Identity/.test(more.heading || ''), 'Quick Edit “Open full edit panel” opens the detailed Inspector edit form: ' + JSON.stringify(more));
 
 // Hovering an unselected card and pressing +Parent must add to that card, not the selected one.
 if (desktopHover) {
@@ -566,6 +566,18 @@ if (desktopHover) {
   await hoverPage.hover('[data-person-card="b1"]');
   await new Promise(r => setTimeout(r, 80));
   await hoverPage.click('[data-person-card="b1"] [data-quick-rel="parent"]');
+  // +Parent now opens the add-person wizard for that card; nothing is created
+  // until a name is typed and saved.
+  const wizardOpen = await hoverPage.evaluate(() => {
+    const w = window.__TREE.wizardState();
+    return { anchor: w && w.anchorId, rel: w && w.relType, people: Object.keys(window.__TREE.getState().persons).length };
+  });
+  assert(wizardOpen.anchor === 'b1' && wizardOpen.rel === 'parent' && wizardOpen.people === 3, '+Parent on a hovered card opens the add wizard for that card without creating anyone yet: ' + JSON.stringify(wizardOpen));
+  await hoverPage.waitForSelector('[data-wz-sex="M"]', { visible: true });
+  await new Promise(r => setTimeout(r, 450)); // let the side panel finish sliding in
+  await hoverPage.click('[data-wz-sex="M"]');
+  await hoverPage.type('#wz-given', 'Gerald');
+  await hoverPage.click('[data-wz-save]');
   const added = await hoverPage.evaluate(() => {
     const st = window.__TREE.getState();
     const newIds = Object.keys(st.persons).filter(id => !['a1', 'b1', 'c1'].includes(id));

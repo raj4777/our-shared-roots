@@ -119,7 +119,7 @@ const treeReport = await page.evaluate((state) => {
     dash: n.getAttribute('stroke-dasharray') || ''
   }));
 
-  T.openQuickEditModal('c1');
+  T.openInspector('c1', 'edit');
   const status = document.querySelector('[data-qe-union-status]')?.value;
   const heading = document.querySelector('[data-qe-union-heading]')?.textContent;
   const endHidden = document.querySelector('[data-qe-divorce-fields]')?.classList.contains('hidden');
@@ -166,7 +166,7 @@ const saved = await page.evaluate(() => {
   sel.dispatchEvent(new Event('change', { bubbles: true }));
   const heading = document.querySelector('[data-qe-union-heading]')?.textContent;
   const endHidden = document.querySelector('[data-qe-divorce-fields]')?.classList.contains('hidden');
-  document.getElementById('form-quick-edit').requestSubmit();
+  document.getElementById('form-edit-person-profile').requestSubmit();
   const fam = T.getState().families.fd;
   const before = { status: fam.status, divorceDate: fam.divorceDate, divorcePlace: fam.divorcePlace };
   T.undo();
@@ -181,7 +181,7 @@ assert(saved.after.status === 'divorced' && saved.after.divorceDate === '10 Mar 
 await page.evaluate(() => {
   const T = window.__TREE;
   T.closeQuickEditModal();
-  T.openQuickEditModal('e1');
+  T.openInspector('e1', 'edit');
   const spouses = document.getElementById('qe-spouses');
   if (spouses) spouses.scrollIntoView({ block: 'center' });
 });

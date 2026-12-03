@@ -491,6 +491,120 @@
     #btn-go-to-me:focus-visible .me-shortcut-tip {
       opacity: 1;
     }
+
+    /* ---- Edit panel sections (click-to-edit) and add-person wizard ---- */
+    .osr-sec { border: 1px solid #e7e5e4; border-radius: 14px; background: #fff; }
+    .osr-sec + .osr-sec { margin-top: 8px; }
+    .osr-sec.is-open { border-color: #2E3A59; box-shadow: 0 1px 3px rgb(15 23 42 / 0.08); }
+    .osr-sec-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 10px; row-gap: 2px; align-items: center;
+      width: 100%; min-height: 52px; padding: 10px 12px; text-align: left; background: transparent; border: 0; border-radius: 14px;
+      color: inherit; font: inherit; cursor: pointer; }
+    .osr-sec-head-static { cursor: default; }
+    button.osr-sec-head:hover { background: #fafaf9; }
+    .osr-sec-head:focus-visible, .osr-wz-chip:focus-visible, .osr-wz-choice:focus-visible, .osr-btn:focus-visible {
+      outline: 3px solid #2E3A59; outline-offset: 2px; }
+    .osr-sec-title { grid-column: 1; font-size: 11px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: #57534e; }
+    html[lang="mr"] .osr-sec-title, html[lang="hi"] .osr-sec-title, html[lang="mr"] .osr-wz-chip-label { text-transform: none; letter-spacing: 0; font-size: 12px; }
+    .osr-sec-summary { grid-column: 1; font-size: 14px; line-height: 1.4; color: #1e293b; overflow-wrap: anywhere; }
+    .osr-sec-summary.is-empty { color: #78716c; font-size: 13px; }
+    .osr-sec-summary.is-empty::before { content: '+ '; font-weight: 700; color: #2E3A59; }
+    .osr-sec.is-open .osr-sec-summary { display: none; }
+    .osr-sec-action { grid-column: 2; grid-row: 1 / span 2; width: 36px; height: 36px; border-radius: 999px; display: flex;
+      align-items: center; justify-content: center; background: #f5f5f4; color: #2E3A59; font-size: 15px; }
+    .osr-sec.is-open .osr-sec-action { background: #2E3A59; color: #fff; }
+    .osr-sec-body { padding: 2px 12px 14px; }
+    .osr-savebar { position: sticky; bottom: 0; z-index: 6; display: flex; align-items: center; gap: 8px;
+      margin: 12px -14px -14px; padding: 10px 14px calc(10px + env(safe-area-inset-bottom, 0px));
+      background: rgb(255 255 255 / 0.97); border-top: 1px solid #e7e5e4; border-radius: 0 0 16px 16px;
+      box-shadow: 0 -6px 16px rgb(15 23 42 / 0.07); }
+    .osr-savebar-hint { flex: 1; min-width: 0; font-size: 12px; color: #57534e; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .osr-btn { min-height: 44px; min-width: 44px; padding: 0 16px; border-radius: 12px; font-size: 14px; font-weight: 600; cursor: pointer; }
+    .osr-btn-primary { background: #2E3A59; color: #fff; border: 1px solid #2E3A59; }
+    .osr-btn-primary:hover { background: #1f2940; }
+    .osr-btn-ghost { background: #fff; color: #334155; border: 1px solid #d6d3d1; }
+    .osr-btn-ghost:hover { background: #fafaf9; }
+    .osr-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+    .osr-field-label { display: block; font-size: 12px; font-weight: 500; color: #475569; margin-bottom: 4px; }
+    .osr-input { width: 100%; min-height: 44px; padding: 8px 12px; font-size: 15px; border: 1px solid #d6d3d1; border-radius: 12px; background: #fff; color: #1e293b; }
+    .osr-input:focus { border-color: #2E3A59; box-shadow: 0 0 0 3px rgb(46 58 89 / 0.18); outline: 2px solid transparent; }
+    .osr-wz { background: #fafaf9; border: 1px solid #e7e5e4; border-radius: 16px; padding: 14px; }
+    .osr-wz-title { font-family: Newsreader, Georgia, serif; font-size: 19px; font-weight: 600; color: #0f172a; margin: 0; }
+    html[lang="mr"] .osr-wz-title, html[lang="hi"] .osr-wz-title { font-family: "Noto Sans Devanagari", Newsreader, serif; }
+    .osr-wz-sub { margin: 2px 0 0; font-size: 13px; color: #64748b; }
+    .osr-wz-steps { list-style: none; margin: 12px 0 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+    .osr-wz-card { margin: 0; min-width: 0; border: 1.5px solid #2E3A59; border-radius: 16px; padding: 12px 14px 14px; background: #fff; }
+    .osr-wz-legend { display: flex; align-items: center; gap: 8px; padding: 0 6px; font-size: 15px; font-weight: 700; color: #0f172a; }
+    .osr-wz-num { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; border-radius: 999px;
+      background: #2E3A59; color: #fff; font-size: 12px; }
+    .osr-wz-q { margin: 2px 0 10px; font-size: 13px; color: #475569; }
+    .osr-wz-hint { margin: 8px 0 0; font-size: 12px; color: #64748b; }
+    .osr-wz-choices { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+    .osr-wz-choice { min-height: 88px; padding: 8px; border: 2px solid #d6d3d1; border-radius: 14px; background: #fff; color: #1e293b;
+      display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; font-size: 15px; font-weight: 600; cursor: pointer; }
+    .osr-wz-choice:hover { border-color: #94a3b8; }
+    .osr-wz-choice.is-selected { border-color: #2E3A59; background: #eef0f6; box-shadow: inset 0 0 0 1px #2E3A59; }
+    .osr-wz-choice-icon { font-size: 24px; line-height: 1; }
+    .osr-wz-choices.is-compact .osr-wz-choice { min-height: 56px; flex-direction: row; }
+    .osr-wz-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
+    .osr-wz-chip { width: 100%; display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 8px 14px;
+      border: 1px solid #e2e8f0; border-radius: 999px; background: #fff; text-align: left; cursor: pointer; color: inherit; font: inherit; }
+    .osr-wz-chip:hover { border-color: #94a3b8; }
+    .osr-wz-chip-check { color: #15803d; font-weight: 700; }
+    .osr-wz-chip.is-skipped .osr-wz-chip-check { color: #a8a29e; }
+    .osr-wz-chip-label { font-size: 11px; font-weight: 700; color: #64748b; text-transform: uppercase; letter-spacing: 0.05em; white-space: nowrap; }
+    .osr-wz-chip-text { flex: 1; min-width: 0; font-size: 14px; color: #1e293b; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .osr-wz-chip.is-skipped .osr-wz-chip-text { color: #a8a29e; font-style: italic; }
+    .osr-wz-chip-edit { color: #2E3A59; font-size: 13px; }
+    .osr-wz details > summary { min-height: 44px; display: flex; align-items: center; gap: 6px; cursor: pointer; font-size: 13px; font-weight: 600; color: #2E3A59; }
+    .osr-wz .osr-savebar { margin: 12px -14px -14px; }
+    .osr-savebar.hidden, .osr-sec-body.hidden, .osr-wz .hidden { display: none !important; }
+    /* v2 name step: one given-name box; Marathi spelling, surname and titles as text until clicked */
+    .osr-disclose-block.hidden, .osr-mr-menu.hidden { display: none !important; }
+    .osr-name-extras { display: flex; flex-direction: column; gap: 6px; }
+    .osr-mr-preview { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin: 0; font-size: 13px; color: #475569; }
+    .osr-mr-preview-label, .osr-inline-label { font-size: 11px; font-weight: 600; letter-spacing: .02em; color: #64748b; }
+    .osr-mr-preview [data-mr-preview-text] { color: #0f172a; font-weight: 500; }
+    .osr-link-btn { min-height: 44px; padding: 0 4px; background: none; border: 0; color: #3730a3; font-size: 12px;
+      text-decoration: underline dotted; text-underline-offset: 3px; cursor: pointer; }
+    .osr-link-btn:hover { color: #1e1b4b; }
+    .osr-link-btn:focus-visible, .osr-pencil-btn:focus-visible, .osr-titles-toggle:focus-visible, .osr-mr-menu-btn:focus-visible,
+    .osr-mr-menu .osr-mr-menu-item:focus-visible { outline: 2px solid #4f46e5; outline-offset: 2px; }
+    .osr-surname-line { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-height: 44px; }
+    .osr-surname-text { font-size: 14px; color: #0f172a; font-weight: 500; }
+    .osr-surname-text.is-empty { color: #94a3b8; font-style: italic; font-weight: 400; }
+    .osr-surname-maiden { font-size: 12px; color: #64748b; }
+    .osr-pencil-btn { width: 44px; height: 44px; border-radius: 999px; border: 0; background: #f1f5f9; color: #334155; font-size: 15px; cursor: pointer; }
+    .osr-pencil-btn[aria-expanded="true"] { background: #e0e7ff; color: #3730a3; }
+    .osr-titles-toggle { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 44px; padding: 6px 10px; text-align: left;
+      background: transparent; border: 1px dashed #d6d3d1; border-radius: 12px; color: #475569; font-size: 12px; cursor: pointer; }
+    .osr-titles-toggle[aria-expanded="true"] { border-style: solid; background: #fafaf9; }
+    .osr-titles-plus { font-weight: 700; width: 14px; text-align: center; }
+    .osr-titles-summary { margin-left: auto; color: #0f172a; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 45%; }
+    .osr-mr-menu-wrap { position: relative; flex-shrink: 0; }
+    .osr-mr-menu-btn { min-height: 44px; height: 100%; padding: 0 10px; font-size: 12px; font-weight: 600; color: #334155;
+      background: #fff; border: 1px solid #d6d3d1; border-radius: 10px; cursor: pointer; white-space: nowrap; }
+    .osr-mr-menu { position: absolute; right: 0; top: calc(100% + 4px); z-index: 30; min-width: 220px; padding: 4px;
+      background: #fff; border: 1px solid #e7e5e4; border-radius: 12px; box-shadow: 0 10px 24px rgb(15 23 42 / 0.14); }
+    .osr-mr-menu .osr-mr-menu-item { display: block; width: 100%; min-height: 44px; padding: 8px 10px; text-align: left; font-size: 13px;
+      color: #0f172a; background: none; border: 0; border-radius: 8px; text-decoration: none; cursor: pointer; }
+    .osr-mr-menu .osr-mr-menu-item:hover { background: #f5f5f4; }
+    html[data-theme="dark"] .osr-mr-preview [data-mr-preview-text], html[data-theme="dark"] .osr-surname-text,
+    html[data-theme="dark"] .osr-titles-summary, html[data-theme="dark"] .osr-mr-menu .osr-mr-menu-item { color: var(--osr-text); }
+    html[data-theme="dark"] .osr-mr-menu, html[data-theme="dark"] .osr-mr-menu-btn, html[data-theme="dark"] .osr-pencil-btn {
+      background: var(--osr-surface); border-color: var(--osr-border); color: var(--osr-text); }
+    html[data-theme="dark"] .osr-link-btn { color: #a5b4fc; }
+    html[data-theme="dark"] .osr-sec, html[data-theme="dark"] .osr-wz-card, html[data-theme="dark"] .osr-wz-choice,
+    html[data-theme="dark"] .osr-wz-chip, html[data-theme="dark"] .osr-btn-ghost, html[data-theme="dark"] .osr-input {
+      background: var(--osr-surface); border-color: var(--osr-border); color: var(--osr-text); }
+    html[data-theme="dark"] .osr-wz { background: var(--osr-bg-subtle); border-color: var(--osr-border); }
+    html[data-theme="dark"] .osr-savebar { background: color-mix(in oklab, var(--osr-surface) 97%, transparent); border-color: var(--osr-border); }
+    html[data-theme="dark"] .osr-sec-summary, html[data-theme="dark"] .osr-wz-chip-text, html[data-theme="dark"] .osr-wz-title,
+    html[data-theme="dark"] .osr-wz-legend { color: var(--osr-text); }
+    html[data-theme="dark"] .osr-sec-title, html[data-theme="dark"] .osr-savebar-hint, html[data-theme="dark"] .osr-wz-q,
+    html[data-theme="dark"] .osr-wz-sub, html[data-theme="dark"] .osr-field-label, html[data-theme="dark"] .osr-wz-chip-label { color: var(--osr-text-muted); }
+    html[data-theme="dark"] .osr-sec-action { background: var(--osr-surface-hover); color: var(--osr-indigo); }
+    html[data-theme="dark"] .osr-wz-choice.is-selected { background: var(--osr-surface-hover); border-color: var(--osr-indigo); box-shadow: inset 0 0 0 1px var(--osr-indigo); }
+    html[data-theme="dark"] button.osr-sec-head:hover { background: var(--osr-surface-hover); }
   </style>
 </head>
 <body class="font-sans select-none">
@@ -1214,8 +1328,8 @@
 
 
 <div id="modal-quick-edit" class="hidden fixed inset-0 z-50 flex items-center justify-center p-3 no-print" role="dialog" aria-modal="true" aria-labelledby="qe-title" style="z-index:80;">
-  <div class="absolute inset-0 bg-slate-900/50" data-qe-cancel></div>
-  <div class="relative w-full bg-white border border-stone-200 rounded-2xl shadow-2xl flex flex-col overflow-hidden" style="width:min(42rem,calc(100vw - 24px));max-height:min(92vh,calc(100vh - 24px));">
+  <div class="absolute inset-0 bg-slate-900/35" data-qe-cancel></div>
+  <div class="relative w-full bg-white border border-stone-200 rounded-xl shadow-2xl flex flex-col overflow-hidden" style="width:min(28rem,calc(100vw - 24px));">
     <div id="qe-lock-slot"></div>
     <div class="flex items-start gap-3 px-4 py-3 border-b border-stone-200 shrink-0">
       <div id="qe-avatar-wrap" class="w-16 h-16 rounded-full border-2 border-slate-300 bg-slate-100 flex items-center justify-center overflow-hidden shrink-0">
@@ -1223,142 +1337,62 @@
         <div id="qe-avatar-svg" class="w-10 h-10 text-slate-400"></div>
       </div>
       <div class="min-w-0 flex-1 pt-0.5">
-        <h2 id="qe-title" class="font-serif text-lg font-semibold text-slate-900 leading-tight">Edit profile</h2>
+        <h2 id="qe-title" class="font-serif text-lg font-semibold text-slate-900 leading-tight" data-i18n="editProfile">Edit profile</h2>
         <p id="qe-name-heading" class="text-sm text-slate-600 truncate"></p>
       </div>
-      <button type="button" id="btn-qe-close" class="shrink-0 px-2 py-1 text-slate-500 hover:text-slate-800 text-lg leading-none" aria-label="Close">×</button>
+      <button type="button" id="btn-qe-close" class="shrink-0 w-11 h-11 rounded-xl text-slate-500 hover:text-slate-800 hover:bg-stone-100 text-lg leading-none flex items-center justify-center" aria-label="Close" data-i18n-aria="close">×</button>
     </div>
-    <form id="form-quick-edit" class="flex flex-col min-h-0 flex-1">
-      <div class="px-4 py-3 overflow-y-auto space-y-4 flex-1">
-        <fieldset class="space-y-1">
-          <legend class="text-[11px] font-bold uppercase tracking-wider text-slate-600 mb-1">Sex</legend>
-          <div class="flex flex-wrap gap-3 text-xs text-slate-800">
-            <label class="inline-flex items-center gap-1.5"><input type="radio" name="qeSex" value="M" class="accent-archival-indigo"> Male</label>
-            <label class="inline-flex items-center gap-1.5"><input type="radio" name="qeSex" value="F" class="accent-archival-indigo"> Female</label>
-            <label class="inline-flex items-center gap-1.5"><input type="radio" name="qeSex" value="U" class="accent-archival-indigo"> Unknown</label>
-          </div>
-        </fieldset>
-        <div class="grid grid-cols-2 gap-2">
+    <form id="form-quick-edit" class="flex flex-col">
+      <div class="px-4 py-3 space-y-3">
+        <div class="grid grid-cols-2 gap-3">
           <div>
-            <label class="block text-[11px] font-medium text-slate-600 mb-1" for="qe-prefix">Prefix</label>
-            <select id="qe-prefix" name="qePrefix" class="w-full px-2.5 py-1.5 text-xs bg-white border border-stone-300 rounded-lg"></select>
+            <label class="block text-[11px] font-medium text-slate-600 mb-1" for="qe-given" data-i18n="givenName">First (and middle) name</label>
+            <input id="qe-given" name="qeGiven" type="text" autocomplete="off" class="w-full min-h-[44px] px-3 text-sm bg-white border border-stone-300 rounded-xl focus:ring-2 focus:ring-archival-indigo/30 focus:border-archival-indigo">
           </div>
           <div>
-            <label class="block text-[11px] font-medium text-slate-600 mb-1" for="qe-suffix">Suffix</label>
-            <select id="qe-suffix" name="qeSuffix" class="w-full px-2.5 py-1.5 text-xs bg-white border border-stone-300 rounded-lg"></select>
-          </div>
-        </div>
-        <div class="grid grid-cols-2 gap-2">
-          <div>
-            <label class="block text-[11px] font-medium text-slate-600 mb-1" for="qe-given">First (and middle) name</label>
-            <input id="qe-given" name="qeGiven" type="text" autocomplete="off" class="w-full px-2.5 py-1.5 text-xs bg-white border border-stone-300 rounded-lg">
-          </div>
-          <div>
-            <label class="block text-[11px] font-medium text-slate-600 mb-1" for="qe-surname">Last name</label>
-            <input id="qe-surname" name="qeSurname" type="text" autocomplete="off" class="w-full px-2.5 py-1.5 text-xs bg-white border border-stone-300 rounded-lg">
+            <label class="block text-[11px] font-medium text-slate-600 mb-1" for="qe-surname" data-i18n="surname">Last name</label>
+            <input id="qe-surname" name="qeSurname" type="text" autocomplete="off" class="w-full min-h-[44px] px-3 text-sm bg-white border border-stone-300 rounded-xl focus:ring-2 focus:ring-archival-indigo/30 focus:border-archival-indigo">
           </div>
         </div>
         <div>
-          <label class="block text-[11px] font-medium text-slate-600 mb-1" for="qe-nickname">Nickname</label>
-          <input id="qe-nickname" name="qeNickname" type="text" autocomplete="off" class="w-full px-2.5 py-1.5 text-xs bg-white border border-stone-300 rounded-lg">
+          <label class="block text-[11px] font-medium text-slate-600 mb-1" for="qe-nickname" data-i18n="nickname">Nickname</label>
+          <input id="qe-nickname" name="qeNickname" type="text" autocomplete="off" class="w-full min-h-[44px] px-3 text-sm bg-white border border-stone-300 rounded-xl focus:ring-2 focus:ring-archival-indigo/30 focus:border-archival-indigo">
         </div>
-        <div>
-          <label class="block text-[11px] font-medium text-slate-600 mb-1" for="qe-alt">Maiden / birth surname</label>
-          <input id="qe-alt" name="qeAltName" type="text" autocomplete="off" class="w-full px-2.5 py-1.5 text-xs bg-white border border-stone-300 rounded-lg">
-        </div>
-        <div class="grid grid-cols-2 gap-2">
-          <div>
-            <label class="block text-[11px] font-medium text-slate-600 mb-1" for="qe-given-mr">Marathi given name</label>
-            <div class="flex gap-1">
-              <input id="qe-given-mr" name="givenMr" type="text" lang="mr" autocomplete="off" class="min-w-0 flex-1 px-2.5 py-1.5 text-xs bg-white border border-stone-300 rounded-lg">
-              <button type="button" class="shrink-0 px-2 py-1 text-[10px] font-semibold text-slate-700 bg-white border border-stone-300 rounded-lg" data-mr-suggest="givenMr" data-mr-from="qeGiven" title="Fill from the Latin name">Suggest again</button>
-            </div>
-              <div class="mt-1" data-mr-google-wrap data-mr-google="givenMr" data-mr-from="qeGiven">
-                <button type="button" class="p-0 bg-transparent border-0 shadow-none font-normal" data-mr-google-btn>Google सुचवा / Correct with Google</button>
-                <div class="mt-1 text-[11px] text-slate-600 hidden" data-mr-google-status role="status"></div>
-                <div class="mt-1 flex flex-wrap gap-1" data-mr-google-chips></div>
-              </div>
-          </div>
-          <div>
-            <label class="block text-[11px] font-medium text-slate-600 mb-1" for="qe-surname-mr">Marathi surname</label>
-            <div class="flex gap-1">
-              <input id="qe-surname-mr" name="surnameMr" type="text" lang="mr" autocomplete="off" class="min-w-0 flex-1 px-2.5 py-1.5 text-xs bg-white border border-stone-300 rounded-lg">
-              <button type="button" class="shrink-0 px-2 py-1 text-[10px] font-semibold text-slate-700 bg-white border border-stone-300 rounded-lg" data-mr-suggest="surnameMr" data-mr-from="qeSurname" title="Fill from the Latin name">Suggest again</button>
-            </div>
-              <div class="mt-1" data-mr-google-wrap data-mr-google="surnameMr" data-mr-from="qeSurname">
-                <button type="button" class="p-0 bg-transparent border-0 shadow-none font-normal" data-mr-google-btn>Google सुचवा / Correct with Google</button>
-                <div class="mt-1 text-[11px] text-slate-600 hidden" data-mr-google-status role="status"></div>
-                <div class="mt-1 flex flex-wrap gap-1" data-mr-google-chips></div>
-              </div>
-          </div>
-        </div>
-        <div class="grid grid-cols-2 gap-2">
-          <div>
-            <label class="block text-[11px] font-medium text-slate-600 mb-1" for="qe-nickname-mr">Marathi nickname</label>
-            <div class="flex gap-1">
-              <input id="qe-nickname-mr" name="nicknameMr" type="text" lang="mr" autocomplete="off" class="min-w-0 flex-1 px-2.5 py-1.5 text-xs bg-white border border-stone-300 rounded-lg">
-              <button type="button" class="shrink-0 px-2 py-1 text-[10px] font-semibold text-slate-700 bg-white border border-stone-300 rounded-lg" data-mr-suggest="nicknameMr" data-mr-from="qeNickname" title="Fill from the Latin name">Suggest again</button>
-            </div>
-              <div class="mt-1" data-mr-google-wrap data-mr-google="nicknameMr" data-mr-from="qeNickname">
-                <button type="button" class="p-0 bg-transparent border-0 shadow-none font-normal" data-mr-google-btn>Google सुचवा / Correct with Google</button>
-                <div class="mt-1 text-[11px] text-slate-600 hidden" data-mr-google-status role="status"></div>
-                <div class="mt-1 flex flex-wrap gap-1" data-mr-google-chips></div>
-              </div>
-          </div>
-          <div>
-            <label class="block text-[11px] font-medium text-slate-600 mb-1" for="qe-alt-mr">Marathi maiden / birth surname</label>
-            <div class="flex gap-1">
-              <input id="qe-alt-mr" name="altNameMr" type="text" lang="mr" autocomplete="off" class="min-w-0 flex-1 px-2.5 py-1.5 text-xs bg-white border border-stone-300 rounded-lg">
-              <button type="button" class="shrink-0 px-2 py-1 text-[10px] font-semibold text-slate-700 bg-white border border-stone-300 rounded-lg" data-mr-suggest="altNameMr" data-mr-from="qeAltName" title="Fill from the Latin name">Suggest again</button>
-            </div>
-              <div class="mt-1" data-mr-google-wrap data-mr-google="altNameMr" data-mr-from="qeAltName">
-                <button type="button" class="p-0 bg-transparent border-0 shadow-none font-normal" data-mr-google-btn>Google सुचवा / Correct with Google</button>
-                <div class="mt-1 text-[11px] text-slate-600 hidden" data-mr-google-status role="status"></div>
-                <div class="mt-1 flex flex-wrap gap-1" data-mr-google-chips></div>
-              </div>
-          </div>
-        </div>
-        <div class="space-y-1.5">
-          <div class="text-[11px] font-medium text-slate-600">Birth</div>
-          <div id="qe-birth-date"></div>
-          <label class="block text-[11px] font-medium text-slate-600 mb-1" for="qe-birth-place">Birth place</label>
-          <input id="qe-birth-place" name="qeBirthPlace" type="text" autocomplete="off" class="w-full px-2.5 py-1.5 text-xs bg-white border border-stone-300 rounded-lg">
-          <input type="hidden" name="qeBirthDate" id="qe-birth-date-hidden" value="">
-        </div>
-        <fieldset class="space-y-1">
-          <legend class="text-[11px] font-bold uppercase tracking-wider text-slate-600 mb-1">Status</legend>
-          <div class="flex flex-wrap gap-3 text-xs text-slate-800">
-            <label class="inline-flex items-center gap-1.5"><input type="radio" name="qeLiving" value="living" class="accent-archival-indigo"> Living</label>
-            <label class="inline-flex items-center gap-1.5"><input type="radio" name="qeLiving" value="deceased" class="accent-archival-indigo"> Deceased</label>
+        <fieldset>
+          <legend class="text-[11px] font-bold uppercase tracking-wider text-slate-600 mb-1" data-i18n="sex">Sex</legend>
+          <div class="flex flex-wrap gap-2 text-sm text-slate-800">
+            <label class="inline-flex items-center gap-2 min-h-[44px] px-2 rounded-xl hover:bg-stone-50 cursor-pointer"><input type="radio" name="qeSex" value="M" class="accent-archival-indigo w-4 h-4"> <span data-i18n="sexMale">Male</span></label>
+            <label class="inline-flex items-center gap-2 min-h-[44px] px-2 rounded-xl hover:bg-stone-50 cursor-pointer"><input type="radio" name="qeSex" value="F" class="accent-archival-indigo w-4 h-4"> <span data-i18n="sexFemale">Female</span></label>
+            <label class="inline-flex items-center gap-2 min-h-[44px] px-2 rounded-xl hover:bg-stone-50 cursor-pointer"><input type="radio" name="qeSex" value="U" class="accent-archival-indigo w-4 h-4"> <span data-i18n="sexUnknown">Unknown</span></label>
           </div>
         </fieldset>
-        <div id="qe-living-fields" class="space-y-1.5">
-          <label class="block text-[11px] font-medium text-slate-600 mb-1" for="qe-email">Email</label>
-          <div class="flex items-center gap-2" style="display:flex;align-items:center;gap:0.5rem;">
-            <input id="qe-email" name="qeEmail" type="email" autocomplete="off" placeholder="relative@example.com" class="px-2.5 py-1.5 text-xs bg-white border border-stone-300 rounded-lg" style="flex:1 1 0;min-width:0;">
-            <button type="button" id="btn-qe-invite" class="px-2.5 py-1.5 rounded-lg border border-stone-300 text-xs font-semibold text-slate-700 bg-white" style="flex:0 0 auto;">Invite to join site</button>
+        <fieldset>
+          <legend class="text-[11px] font-bold uppercase tracking-wider text-slate-600 mb-1" data-i18n="livingStatus">Living status</legend>
+          <div class="flex flex-wrap gap-2 text-sm text-slate-800">
+            <label class="inline-flex items-center gap-2 min-h-[44px] px-2 rounded-xl hover:bg-stone-50 cursor-pointer"><input type="radio" name="qeLiving" value="living" class="accent-archival-indigo w-4 h-4"> <span data-i18n="living">Living</span></label>
+            <label class="inline-flex items-center gap-2 min-h-[44px] px-2 rounded-xl hover:bg-stone-50 cursor-pointer"><input type="radio" name="qeLiving" value="deceased" class="accent-archival-indigo w-4 h-4"> <span data-i18n="deceased">Deceased</span></label>
+            <label class="inline-flex items-center gap-2 min-h-[44px] px-2 rounded-xl hover:bg-stone-50 cursor-pointer"><input type="radio" name="qeLiving" value="unknown" class="accent-archival-indigo w-4 h-4"> <span data-i18n="statusUnknown">Unknown</span></label>
           </div>
-          <p class="text-[10px] text-slate-500 leading-relaxed">Saves the address on this person and opens a mail draft. Email is not sent automatically.</p>
-        </div>
-        <div id="qe-death-fields" class="hidden space-y-2">
-          <div class="text-[11px] font-medium text-slate-600">Death</div>
-          <div id="qe-death-date"></div>
-          <label class="block text-[11px] font-medium text-slate-600 mb-1" for="qe-death-place">Death place</label>
-          <input id="qe-death-place" name="qeDeathPlace" type="text" autocomplete="off" class="w-full px-2.5 py-1.5 text-xs bg-white border border-stone-300 rounded-lg">
-          <label class="block text-[11px] font-medium text-slate-600 mb-1" for="qe-death-cause">Cause of death</label>
-          <input id="qe-death-cause" name="qeDeathCause" type="text" autocomplete="off" class="w-full px-2.5 py-1.5 text-xs bg-white border border-stone-300 rounded-lg">
-          <label class="block text-[11px] font-medium text-slate-600 mb-1" for="qe-burial-place">Burial place</label>
-          <input id="qe-burial-place" name="qeBurialPlace" type="text" autocomplete="off" class="w-full px-2.5 py-1.5 text-xs bg-white border border-stone-300 rounded-lg">
-        </div>
-        <div id="qe-parents" class="space-y-3"></div>
-        <div id="qe-spouses" class="space-y-3"></div>
+        </fieldset>
       </div>
       <div class="flex flex-wrap items-center justify-end gap-2 px-4 py-3 border-t border-stone-200 shrink-0 bg-stone-50">
-        <button type="button" id="btn-qe-more" class="mr-auto px-3 py-1.5 text-xs font-semibold text-archival-indigo hover:underline">Edit more</button>
-        <button type="button" id="btn-qe-cancel" class="px-3 py-1.5 rounded-lg border border-stone-300 text-xs font-semibold text-slate-700 bg-white" data-qe-cancel>Cancel</button>
-        <button type="submit" id="btn-qe-ok" class="px-3 py-1.5 rounded-lg bg-archival-indigo hover:bg-archival-indigoHover text-white text-xs font-semibold">OK</button>
+        <button type="button" id="btn-qe-more" class="mr-auto min-h-[44px] px-2 text-sm font-semibold text-archival-indigo hover:underline" data-i18n="openFullEdit">Open full edit panel →</button>
+        <button type="button" id="btn-qe-cancel" class="min-h-[44px] px-4 rounded-xl border border-stone-300 text-sm font-semibold text-slate-700 bg-white hover:bg-stone-50" data-qe-cancel data-i18n="cancel">Cancel</button>
+        <button type="submit" id="btn-qe-save" class="min-h-[44px] px-4 rounded-xl bg-archival-indigo hover:bg-archival-indigoHover text-white text-sm font-semibold" data-i18n="save">Save</button>
       </div>
     </form>
+  </div>
+</div>
+
+<div id="modal-unsaved" class="hidden fixed inset-0 flex items-center justify-center p-4 no-print" role="dialog" aria-modal="true" aria-labelledby="unsaved-title" style="z-index:200;">
+  <div class="absolute inset-0 bg-slate-900/40" data-unsaved-keep></div>
+  <div class="relative bg-white border border-parchment-300 rounded-2xl shadow-2xl w-full max-w-sm p-5 space-y-3.5">
+    <h3 id="unsaved-title" class="font-serif font-semibold text-base text-slate-900" data-i18n="unsavedTitle">Discard unsaved changes?</h3>
+    <p class="text-xs text-slate-600 leading-relaxed" data-i18n="unsavedBody">You have unsaved edits. If you leave now, those changes will be lost.</p>
+    <div class="flex items-center justify-end gap-2 pt-1">
+      <button id="unsaved-discard" type="button" class="min-h-[44px] px-3 rounded-xl text-sm font-medium text-rose-700 hover:bg-rose-50" data-i18n="unsavedDiscard">Discard</button>
+      <button id="unsaved-keep" type="button" class="min-h-[44px] px-3.5 rounded-xl bg-archival-indigo hover:bg-archival-indigoHover text-white text-sm font-semibold" data-i18n="unsavedKeep">Keep editing</button>
+    </div>
   </div>
 </div>
 
